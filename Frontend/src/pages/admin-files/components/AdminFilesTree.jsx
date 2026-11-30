@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Add, ArrowDown2, Edit2, Folder2, SearchNormal1, Trash } from "iconsax-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import ActionMenu from "../../../components/ui/ActionMenu/ActionMenu.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
@@ -9,7 +9,7 @@ import Input from "../../../components/ui/Input/Input.jsx";
 import Loader from "../../../components/ui/Loader/Loader.jsx";
 import ScrollBar from "../../../components/ui/ScrollBar/ScrollBar.jsx";
 import { useVerticalScrollBar } from "../../../hooks/useVerticalScrollBar.js";
-import { buildFolderTree, formatFolderPath, getFolderCapabilities } from "../utils/adminFilesPresentation.js";
+import { buildFolderTree, buildTreeSearchResults, getFolderCapabilities } from "../utils/adminFilesPresentation.js";
 
 // Figma 3727:683873: superficies de 36 px cada 48 px, margen de 8 px y sangría de 17 px.
 const INDENT_PX = 17;
@@ -76,21 +76,22 @@ function TreeRow({ actionsDisabled, activeBranch = false, children, depth, expan
  * @param {Object} props - Nodos, nivel, proyecto y estado del árbol.
  * @returns {import("react").ReactElement[]} Filas.
  */
-function FolderNodes({ depth, nodes, project, state }) {
+function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
   return nodes.map((folder) => {
     const key = `f:${folder.id}`;
     const { canManage } = getFolderCapabilities(folder);
-    const selected = state.selection.folderId === folder.id;
+    const selected = state.selection.projectId === project.id && state.selection.folderId === folder.id;
+    const path = [...ancestors, folder.id];
     return (
       <TreeRow
         key={folder.id}
         depth={depth}
         label={folder.name}
         selected={selected}
-        expanded={state.expanded.has(key)}
+        expanded={state.isExpanded(key)}
         hasChildren={folder.children.length > 0}
         actionsDisabled={state.actionsDisabled}
-        onSelect={() => state.onSelect({ folderId: folder.id, projectId: project.id })}
+        onSelect={() => state.onSelect({ folderId: folder.id, projectId: project.id }, state.searching ? path : [], project)}
         onToggle={() => state.onToggle(key)}
         menu={canManage ? (
           <ActionMenu
@@ -104,57 +105,51 @@ function FolderNodes({ depth, nodes, project, state }) {
           />
         ) : null}
       >
-        <FolderNodes depth={depth + 1} nodes={folder.children} project={project} state={state} />
+        <FolderNodes ancestors={path} depth={depth + 1} nodes={folder.children} project={project} state={state} />
       </TreeRow>
     );
   });
 }
 
 /**
- * Resultados de «Buscar carpeta...»: cada carpeta con su ruta legible (proyecto › carpetas).
+ * Ramas visibles. Los cambios de expansión durante la búsqueda se descartan al cambiar de
+ * consulta, para que limpiar el campo devuelva el árbol a su estado de navegación.
  *
- * @param {Object} props - Resultados y selección.
- * @returns {import("react").ReactElement} Sección de resultados.
+ * @param {Object} props - Ramas, expansión inicial, selección y acciones.
+ * @returns {import("react").ReactElement} Lista anidada.
  */
-function FolderSearchResults({ onSelect, results, selection }) {
-  let body;
-  if (results.loading) body = <p className="text-body-3 m-0 px-[8px] text-[var(--color-text-100)]" role="status">Buscando carpetas...</p>;
-  else if (results.error) body = <p className="text-body-3 m-0 px-[8px] text-[var(--color-danger-100)]" role="alert">{results.error}</p>;
-  else if (!results.folders.length) body = <p className="text-body-3 m-0 px-[8px] text-[var(--color-text-100)]">Ninguna carpeta coincide.</p>;
-  else {
-    body = (
-      <ul className="flex flex-col gap-[4px]">
-        {results.folders.map((folder) => {
-          const path = formatFolderPath(folder);
-          const selected = selection.folderId === folder.id;
-          return (
-            <li key={folder.id}>
-              <button
-                type="button"
-                className={clsx(
-                  "flex w-full flex-col gap-[2px] rounded-[var(--radius-2)] px-[8px] py-[8px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-300)]",
-                  selected ? "bg-[var(--color-neutral-300)]" : "hover:bg-[var(--color-neutral-200)]",
-                )}
-                aria-current={selected ? "true" : undefined}
-                onClick={() => onSelect(folder)}
-              >
-                <span className="flex min-w-0 items-center gap-[12px] text-heading-8 text-[var(--color-text-300)]">
-                  <Folder2 size="20" variant="Linear" color="currentColor" className="shrink-0" aria-hidden="true" />
-                  <span className="truncate">{folder.name}</span>
-                </span>
-                <span className="text-body-4 truncate pl-[32px] text-[var(--color-text-100)]" title={path}>{path}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    );
-  }
+function TreeBranches({ actionsDisabled, branches, expanded, onRemove, onRename, onSelect, onToggle, searchExpanded, searching, selection }) {
+  const [overrides, setOverrides] = useState(() => new Map());
+  const isExpanded = (key) => overrides.get(key) ?? (expanded.has(key) || searchExpanded.has(key));
+  const toggle = (key) => {
+    if (searching) setOverrides((current) => new Map(current).set(key, !isExpanded(key)));
+    else onToggle(key);
+  };
+  const state = { actionsDisabled, isExpanded, onRemove, onRename, onSelect, onToggle: toggle, searching, selection };
+
   return (
-    <section className="flex flex-col gap-[8px] border-b border-[var(--color-neutral-200)] pb-[16px]" aria-label="Carpetas encontradas">
-      <h3 className="text-heading-8 m-0 px-[8px] text-[var(--color-text-100)]">Carpetas</h3>
-      {body}
-    </section>
+    <ul className="flex flex-col gap-[12px] pt-[4px]" aria-label="Proyectos y carpetas">
+      {branches.map(({ project, roots }) => {
+        const key = `p:${project.id}`;
+        const selected = selection.projectId === project.id && !selection.folderId;
+        return (
+          <TreeRow
+            key={project.id}
+            depth={0}
+            label={project.name}
+            selected={selected}
+            activeBranch={selection.projectId === project.id}
+            expanded={isExpanded(key)}
+            hasChildren={roots.length > 0}
+            actionsDisabled={actionsDisabled}
+            onSelect={() => onSelect(selected ? { folderId: null, projectId: null } : { folderId: null, projectId: project.id }, [], selected ? null : project)}
+            onToggle={() => toggle(key)}
+          >
+            <FolderNodes depth={1} nodes={roots} project={project} state={state} />
+          </TreeRow>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -168,65 +163,43 @@ function FolderSearchResults({ onSelect, results, selection }) {
  * @param {Object} props - Árbol (useAdminFilesTree), selección, carpetas expandidas y callbacks.
  * @returns {import("react").ReactElement} Columna del árbol.
  */
-function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFolder, onRenameFolder, onSelect, onSelectSearchResult, onToggle, selection, tree }) {
+function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFolder, onRenameFolder, onSelect, onToggle, selection, tree }) {
   const { viewportRef, scrollState, hasOverflow, syncScrollState, handlePositionChange } = useVerticalScrollBar();
-  const project = tree.projects.find((candidate) => candidate.id === selection.projectId) || null;
+  const project = tree.getProject(selection.projectId);
   const selectedFolder = project?.folders.find((folder) => folder.id === selection.folderId) || null;
   // Con un proyecto seleccionado sin carpeta, la carpeta nueva va a su raíz (D7 resuelta).
-  const capabilities = getFolderCapabilities(selectedFolder, { project });
+  const capabilities = getFolderCapabilities(selectedFolder, { project: selection.folderId && !selectedFolder ? null : project });
   const createTargetName = selectedFolder?.name ?? project?.name ?? "";
-  const projectNodes = useMemo(
-    () => tree.projects.map((candidate) => ({ project: candidate, roots: buildFolderTree(candidate.folders) })),
-    [tree.projects],
+  const searching = Boolean(tree.search.applied);
+  const { branches, expanded: searchExpanded } = useMemo(
+    () => searching ? buildTreeSearchResults(tree.projectHits, tree.folderHits) : {
+      branches: tree.projects.map((candidate) => ({ project: candidate, roots: buildFolderTree(candidate.folders) })),
+      expanded: new Set(),
+    },
+    [searching, tree.folderHits, tree.projectHits, tree.projects],
   );
-  const state = { actionsDisabled, expanded, onRemove: onRemoveFolder, onRename: onRenameFolder, onSelect, onToggle, selection };
+  const error = searching ? tree.search.error : tree.error;
+  const emptyMessage = !tree.loading && !error && !branches.length
+    ? searching ? "Ningún proyecto ni carpeta coincide con la búsqueda." : "Aún no hay proyectos con carpetas."
+    : "";
 
   let content;
-  if (tree.loading) {
-    content = <Loader preset="adminFilesTree" count={8} label="Cargando proyectos" />;
-  } else if (tree.error && !tree.projects.length) {
+  if (branches.length) {
+    content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} onRemove={onRemoveFolder} onRename={onRenameFolder} {...{ actionsDisabled, expanded, onSelect, onToggle, selection }} />;
+  } else if (tree.loading) {
+    content = <Loader preset="adminFilesTree" count={8} label={searching ? "Buscando proyectos y carpetas" : "Cargando proyectos"} />;
+  } else if (error) {
     content = (
       <EmptyState
-        title="No se pudo cargar el árbol"
-        description={tree.error}
+        title={searching ? "No se pudo completar la búsqueda" : "No se pudo cargar el árbol"}
+        description={error}
         size="S"
         showFeaturedIcon={false}
         showActions
         showSecondaryAction={false}
         primaryActionLabel="Reintentar"
-        onPrimaryAction={tree.reload}
+        onPrimaryAction={tree.retry}
       />
-    );
-  } else if (!tree.projects.length) {
-    content = (
-      <p className="text-body-3 m-0 px-[8px] text-[var(--color-text-100)]">
-        {tree.search.applied ? "Ningún proyecto coincide con la búsqueda." : "Aún no hay proyectos con carpetas."}
-      </p>
-    );
-  } else {
-    content = (
-      <ul className="flex flex-col gap-[12px] pt-[4px]" aria-label="Proyectos y carpetas">
-        {projectNodes.map(({ project: node, roots }) => {
-          const key = `p:${node.id}`;
-          const selected = selection.projectId === node.id && !selection.folderId;
-          return (
-            <TreeRow
-              key={node.id}
-              depth={0}
-              label={node.name}
-              selected={selected}
-              activeBranch={selection.projectId === node.id}
-              expanded={expanded.has(key)}
-              hasChildren={roots.length > 0}
-              actionsDisabled={actionsDisabled}
-              onSelect={() => onSelect(selected ? { folderId: null, projectId: null } : { folderId: null, projectId: node.id })}
-              onToggle={() => onToggle(key)}
-            >
-              <FolderNodes depth={1} nodes={roots} project={node} state={state} />
-            </TreeRow>
-          );
-        })}
-      </ul>
     );
   }
 
@@ -239,7 +212,8 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFol
             type="Default input"
             size="M"
             value={tree.search.query}
-            placeholder="Buscar carpeta..."
+            placeholder="Buscar..."
+            maxLength={100}
             showLabel={false}
             showHint={false}
             showLeftIcon
@@ -274,12 +248,13 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFol
           data-admin-files-tree-viewport
         >
           <div className="flex min-w-0 flex-col gap-[16px]">
-            {tree.search.applied ? <FolderSearchResults results={tree.folderResults} selection={selection} onSelect={onSelectSearchResult} /> : null}
+            <p className={clsx("text-body-3 m-0 px-[8px] text-[var(--color-text-200)] dark:text-[var(--color-neutral-600)]", !emptyMessage && "sr-only")} role="status">{emptyMessage}</p>
             {content}
-            {tree.error && tree.projects.length ? <p className="text-body-3 m-0 px-[8px] text-[var(--color-danger-100)]" role="alert">{tree.error}</p> : null}
+            {error && branches.length ? <p className="text-body-3 m-0 px-[8px] text-[var(--color-danger-100)]" role="alert">{error}</p> : null}
+            {tree.selectionError ? <p className="text-body-3 m-0 px-[8px] text-[var(--color-danger-100)]" role="alert">{tree.selectionError}</p> : null}
             {tree.hasMore && !tree.loading ? (
               <Button theme="Primary" type="Link" size="S" fitContent showLeftIcon={false} showRightIcon={false} disabled={tree.loadingMore} className="self-start" onClick={tree.loadMore}>
-                {tree.loadingMore ? "Cargando proyectos..." : "Cargar más proyectos"}
+                {tree.loadingMore ? "Cargando..." : searching ? "Cargar más resultados" : "Cargar más proyectos"}
               </Button>
             ) : null}
           </div>

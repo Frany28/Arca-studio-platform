@@ -66,6 +66,39 @@ export function buildFolderTree(folders) {
 }
 
 /**
+ * Combina coincidencias de proyectos y de carpetas en el árbol visible. La ruta devuelta por
+ * la API conserva las madres aunque el proyecto no esté cargado en la navegación.
+ *
+ * @param {Array<Object>} projects - Proyectos completos que coinciden con la búsqueda.
+ * @param {Array<Object>} folders - Carpetas encontradas, con sus proyectos y rutas.
+ * @returns {{branches: Array<Object>, expanded: Set<string>}} Ramas y caminos abiertos.
+ */
+export function buildTreeSearchResults(projects, folders) {
+  const branches = new Map(projects.map((project) => [project.id, {
+    project,
+    folders: new Map(project.folders.map((folder) => [folder.id, folder])),
+  }]));
+  const expanded = new Set();
+  for (const match of folders) {
+    const { id: projectId } = match.project;
+    if (!branches.has(projectId)) branches.set(projectId, { project: match.project, folders: new Map() });
+    const branch = branches.get(projectId);
+    const path = match.path.length ? match.path : [match];
+    expanded.add(`p:${projectId}`);
+    path.forEach((segment, index) => {
+      if (!branch.folders.has(segment.id)) {
+        branch.folders.set(segment.id, { id: segment.id, name: segment.name, parentId: path[index - 1]?.id ?? null });
+      }
+      if (index < path.length - 1) expanded.add(`f:${segment.id}`);
+    });
+  }
+  return {
+    branches: [...branches.values()].map(({ project, folders: nodes }) => ({ project, roots: buildFolderTree([...nodes.values()]) })),
+    expanded,
+  };
+}
+
+/**
  * Profundidad de una carpeta en su proyecto (1 en la raíz), siguiendo sus madres con un tope.
  *
  * @param {Array<{ id: number, parentId: number|null }>} folders - Carpetas del proyecto.
@@ -144,16 +177,6 @@ export function formatFileDate(value) {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return "Sin fecha";
   return new Intl.DateTimeFormat("es-VE", { day: "numeric", month: "short", year: "numeric" }).format(date).replace(/\./g, "");
-}
-
-/**
- * Ruta legible de una carpeta encontrada por la búsqueda: proyecto › carpetas.
- *
- * @param {{ project: { name: string }, path: Array<{ name: string }> }} folder - Resultado de búsqueda.
- * @returns {string} Ruta.
- */
-export function formatFolderPath(folder) {
-  return [folder.project?.name, ...(folder.path || []).map((segment) => segment.name)].filter(Boolean).join(" › ");
 }
 
 /**

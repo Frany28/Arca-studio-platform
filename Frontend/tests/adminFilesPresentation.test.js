@@ -9,9 +9,9 @@ import {
   ADMIN_FILES_TABS,
   FOLDER_RULE_MESSAGES,
   buildFolderTree,
+  buildTreeSearchResults,
   formatExtension,
   formatFileDate,
-  formatFolderPath,
   getFolderCapabilities,
   getFolderDepth,
   getFolderDestinationPath,
@@ -69,6 +69,23 @@ test("folders in API preorder become a nested tree that keeps orphans", () => {
   assert.deepEqual(buildFolderTree(null), []);
 });
 
+test("tree search joins project and folder hits while keeping and deduplicating ancestor paths", () => {
+  const quinta = { id: 1, name: "Quinta Bella Vista", folders: [{ id: 10, name: "Documentos", parentId: null }] };
+  const remote = { id: 2, name: "Apartamento JC" };
+  const documents = { id: 20, name: "Documentos" };
+  const plans = { id: 21, name: "Planos" };
+  const { branches, expanded } = buildTreeSearchResults([quinta], [
+    { id: 11, project: { id: 1, name: quinta.name }, path: [{ id: 10, name: "Documentos" }, { id: 11, name: "Planos" }] },
+    { ...plans, project: remote, path: [documents, plans] },
+    { id: 22, project: remote, path: [documents, plans, { id: 22, name: "Planos firmados" }] },
+  ]);
+  assert.deepEqual(branches.map(({ project }) => project.id), [1, 2]);
+  assert.equal(branches[0].roots[0].children[0].name, "Planos");
+  assert.deepEqual(branches[1].roots.map((root) => root.name), ["Documentos"]);
+  assert.equal(branches[1].roots[0].children[0].children[0].name, "Planos firmados");
+  assert.deepEqual(expanded, new Set(["p:1", "f:10", "p:2", "f:20", "f:21"]));
+});
+
 test("folder capabilities: root of a selected project, any folder (Cotizaciones included) except the cover, and a maximum depth", () => {
   assert.deepEqual(getFolderCapabilities(null), { canCreateChild: false, canManage: false, createReason: FOLDER_RULE_MESSAGES.selectFolder });
   const project = { folders: [{ id: 1, parentId: null }, { id: 2, parentId: 1 }] };
@@ -108,7 +125,6 @@ test("formats keep visible names readable", () => {
   assert.doesNotMatch(formatFileDate("2026-03-22T12:00:00Z"), /\./);
   assert.equal(formatFileDate(null), "Sin fecha");
   assert.equal(formatFileDate("no-es-fecha"), "Sin fecha");
-  assert.equal(formatFolderPath({ path: [{ name: "Documentos" }, { name: "Garantías" }], project: { name: "Quinta" } }), "Quinta › Documentos › Garantías");
 });
 
 test("empty states distinguish filters and tabs", () => {

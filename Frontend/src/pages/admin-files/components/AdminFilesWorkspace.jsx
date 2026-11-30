@@ -87,9 +87,11 @@ function AdminFilesWorkspace({ onMetricsStale }) {
    *
    * @param {{projectId: number|null, folderId: number|null}} scope - Selección.
    * @param {number[]} [openFolderIds] - Carpetas que deben quedar desplegadas.
+   * @param {{id: number, name: string}|null} [project] - Proyecto de la rama elegida.
    * @returns {void}
    */
-  function selectScope(scope, openFolderIds = []) {
+  function selectScope(scope, openFolderIds = [], project = tree.getProject(scope.projectId)) {
+    tree.retainProject(project);
     setSelection(scope);
     items.applyView(tab, scope);
     if (scope.projectId) {
@@ -111,10 +113,12 @@ function AdminFilesWorkspace({ onMetricsStale }) {
   const operationInProgress = folders.removing || Boolean(downloads.downloadingVersionId) || Boolean(quoteDownloads.downloadingKey);
 
   // Destino de «+ Nuevo»: la carpeta seleccionada en el árbol (con su número de archivos).
-  const selectedProject = tree.projects.find((project) => project.id === selection.projectId) || null;
+  const selectedProject = tree.getProject(selection.projectId);
   const selectedFolder = selectedProject?.folders.find((folder) => folder.id === selection.folderId) || null;
   const newAction = showTree ? {
-    disabledReason: getUploadDisabledReason(selectedProject, selectedFolder),
+    disabledReason: selection.folderId && !selectedFolder
+      ? "La carpeta seleccionada todavía no está disponible."
+      : getUploadDisabledReason(selectedProject, selectedFolder),
     onClick: () => setUploadDialog({ mode: "upload", target: { folder: selectedFolder, project: selectedProject } }),
   } : null;
 
@@ -258,8 +262,7 @@ function AdminFilesWorkspace({ onMetricsStale }) {
               selection={selection}
               expanded={expanded}
               actionsDisabled={operationInProgress}
-              onSelect={(scope) => selectScope(scope)}
-              onSelectSearchResult={(folder) => selectScope({ folderId: folder.id, projectId: folder.project.id }, (folder.path || []).map((segment) => segment.id))}
+              onSelect={selectScope}
               onToggle={(key) => setExpanded((current) => {
                 const next = new Set(current);
                 if (next.has(key)) next.delete(key);

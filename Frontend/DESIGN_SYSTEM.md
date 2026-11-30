@@ -1015,8 +1015,10 @@ Validación, capturas y diferencias respecto a Figma:
   conserva el fondo de contexto; solo la ubicación seleccionada lleva `aria-current`.
   El desplazamiento utiliza `ScrollBar` y `useVerticalScrollBar`, con 16 px reservados a la derecha.
   Seleccionar un proyecto o carpeta acota la tabla (`includeSubfolders=true`); pulsar de nuevo el
-  proyecto seleccionado quita el ámbito. «Buscar carpeta...» consulta carpetas por nombre visible
-  (con su ruta proyecto › carpetas) y proyectos por nombre o cliente.
+  proyecto seleccionado quita el ámbito. «Buscar...» consulta proyectos por nombre o cliente y
+  carpetas por nombre visible en la API. Los resultados comparten la lista anidada y el estado
+  vacío. Las coincidencias de carpetas se abren en su ruta. Limpiar la búsqueda recupera el árbol
+  de navegación, con su expansión y selección.
 - Ritmo vertical (Figma `3727:683873` y móvil `3727:683883`): 16 px entre título y KPI y 48 px
   entre KPI, pestañas y área de trabajo en todos los anchos. El bloque de KPI mide 97 px (227 px en
   móvil) porque Figma dibuja los divisores por dentro: `border-y` + `py-[23px]`. La barra de la

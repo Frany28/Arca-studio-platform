@@ -224,6 +224,11 @@ function createBackend({ enabled = true, failures = {}, media = [], quotes = fal
     };
   }
   const json = (route, status, body) => route.fulfill({ body: JSON.stringify(body), contentType: "application/json", status });
+  const treePage = (route, params, key, rows) => {
+    const start = Number(params.cursor || 0);
+    const end = start + Number(params.limit || 20);
+    return json(route, 200, { [key]: rows.slice(start, end), nextCursor: end < rows.length ? String(end) : null });
+  };
 
   /**
    * Ids de una carpeta y sus subcarpetas.
@@ -292,7 +297,7 @@ function createBackend({ enabled = true, failures = {}, media = [], quotes = fal
     }
     if (path === "/api/admin/files/tree") {
       const search = (params.search || "").toLowerCase();
-      return json(route, 200, { nextCursor: null, projects: state.projects.filter((project) => `${project.name} ${project.client.name}`.toLowerCase().includes(search)) });
+      return treePage(route, params, "projects", state.projects.filter((project) => [project.name, project.client.name].some((name) => name.toLowerCase().includes(search))));
     }
     if (path === "/api/admin/files/folders") {
       const search = (params.search || "").toLowerCase();
@@ -303,7 +308,7 @@ function createBackend({ enabled = true, failures = {}, media = [], quotes = fal
           for (let current = folder; current; current = project.folders.find((candidate) => candidate.id === current.parentId)) chain.unshift({ id: current.id, name: current.name });
           return { ...folder, client: project.client, path: chain, project: { id: project.id, name: project.name } };
         }));
-      return json(route, 200, { folders, nextCursor: null });
+      return treePage(route, params, "folders", folders);
     }
     if (path === "/api/admin/files/items") {
       const tab = params.tab || "approved";
@@ -836,9 +841,8 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
 
   await tree.getByRole("button", { name: "Opciones de la carpeta Planos de obra" }).waitFor();
   await page.getByLabel("Buscar carpetas y proyectos").fill("garan");
-  const results = page.getByRole("region", { name: "Carpetas encontradas" });
-  await results.getByText("Apartamento JC › Documentos › Garantías").waitFor();
-  await results.getByText("Apartamento JC › Documentos › Garantías").click();
+  const apartment = tree.getByRole("button", { name: "Apartamento JC", exact: true }).locator("xpath=ancestor::li[1]");
+  await apartment.getByRole("button", { name: "Garantías", exact: true }).click();
   await waitUntil(() => itemRequests(backend).at(-1).search.folderId === "204");
   assert.equal(itemRequests(backend).at(-1).search.projectId, "2");
   await page.getByText("No hay coincidencias").waitFor();
@@ -856,6 +860,104 @@ test("las carpetas con contenido no se retiran y el error se comunica", async (c
   await page.locator("[data-admin-file-folder-removal]").getByRole("button", { name: "Retirar carpeta" }).click();
   await page.getByText(/Solo se pueden retirar carpetas vacías/).waitFor();
   await tree.getByRole("button", { exact: true, name: "Planos de obra" }).waitFor();
+});
+
+for (const [theme, width] of [
+  ["light", 375], ["light", 768], ["light", 1440], ["dark", 375], ["dark", 768], ["dark", 1440],
+]) {
+  test(`búsqueda del árbol · proyectos, rutas anidadas y selección (${theme}, ${width} px)`, async (context) => {
+    const backend = createBackend();
+    // El proyecto de la segunda página también debe encontrarse estando fuera de la navegación.
+    backend.projects.push(...Array.from({ length: 18 }, (_, index) => ({
+      id: 10 + index, name: `Proyecto ${index + 1}`, client: { name: "Cliente" }, fileCount: 0, folders: [], status: "in_progress",
+    })), {
+      id: 90, name: "Quintana Norte", client: { name: "Cliente Norte" }, fileCount: 0, status: "in_progress",
+      folders: [
+        { id: 901, name: "Documentos", parentId: null, systemKey: "documents" },
+        { id: 902, name: "Planos finales", parentId: 901, systemKey: null },
+        { id: 903, name: "Actas firmadas", parentId: 902, systemKey: null },
+      ],
+    });
+    const page = await openFiles(context, backend, { theme, viewport: { width, height: 900 } });
+    const tree = page.getByRole("complementary", { name: "Proyectos" });
+    const search = tree.getByLabel("Buscar carpetas y proyectos");
+    const empty = tree.getByText("Ningún proyecto ni carpeta coincide con la búsqueda.");
+    const button = (name) => tree.getByRole("button", { name, exact: true });
+    await button("Cargar más proyectos").waitFor();
+    assert.equal(await button("Quintana Norte").count(), 0, "fuera de la página inicial");
+
+    await button("Quinta Bella Vista").click();
+    await button("Mostrar carpetas de Documentos").click();
+    await button("Garantías").click();
+    await page.getByRole("rowheader", { name: /Garantía impermeabilización/ }).waitFor();
+    const requestsBeforeSearch = itemRequests(backend).length;
+
+    await search.fill("  QUINTA BELLA VISTA  ");
+    await button("Quinta Bella Vista").waitFor();
+    assert.equal(await button("Apartamento JC").count(), 0);
+    assert.equal(await empty.count(), 0);
+
+    await search.fill("quin");
+    await button("Quintana Norte").waitFor();
+    await button("Quinta Bella Vista").waitFor();
+    assert.equal(await empty.count(), 0);
+    assert.equal(await tree.getByText("Ninguna carpeta coincide.").count(), 0);
+
+    await search.fill("plANOs finales");
+    const remoteBranch = button("Quintana Norte").locator("xpath=ancestor::li[1]");
+    await remoteBranch.getByRole("button", { name: "Planos finales", exact: true }).waitFor();
+    assert.equal(await empty.count(), 0);
+
+    await search.fill("firmadas");
+    const documentBranch = remoteBranch.getByRole("button", { name: "Documentos", exact: true }).locator("xpath=ancestor::li[1]");
+    const plansBranch = documentBranch.getByRole("button", { name: "Planos finales", exact: true }).locator("xpath=ancestor::li[1]");
+    await plansBranch.getByRole("button", { name: "Actas firmadas", exact: true }).waitFor();
+    await button("Ocultar carpetas de Documentos").click();
+    assert.equal(await button("Actas firmadas").count(), 0, "la expansión de búsqueda se puede ajustar");
+
+    await search.fill("sin-coincidencias");
+    await empty.waitFor();
+    assert.equal(await tree.getByRole("list", { name: "Proyectos y carpetas" }).count(), 0);
+    await search.clear();
+    await button("Apartamento JC").waitFor();
+    assert.equal(await button("Garantías").getAttribute("aria-current"), "true");
+    assert.equal(await button("Ocultar carpetas de Documentos").getAttribute("aria-expanded"), "true");
+    assert.equal(await empty.count(), 0);
+    assert.equal(itemRequests(backend).length, requestsBeforeSearch, "buscar y limpiar no recargan la tabla");
+    await page.getByRole("rowheader", { name: /Garantía impermeabilización/ }).waitFor();
+
+    await search.fill("firmadas");
+    await button("Actas firmadas").click();
+    await waitUntil(() => itemRequests(backend).at(-1).search.folderId === "903");
+    await search.clear();
+    await button("Actas firmadas").waitFor();
+    assert.equal(await button("Actas firmadas").getAttribute("aria-current"), "true");
+    await tree.getByRole("button", { name: "Opciones de la carpeta Actas firmadas" }).waitFor();
+    await button("Cargar más proyectos").click();
+    await button("Cargar más proyectos").waitFor({ state: "detached" });
+    assert.equal(await button("Quintana Norte").count(), 1, "la página siguiente no duplica la rama seleccionada");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  });
+}
+
+test("búsqueda del árbol · carga más carpetas conservando su jerarquía", async (context) => {
+  const backend = createBackend();
+  backend.projects[0].folders.push(...Array.from({ length: 21 }, (_, index) => ({
+    id: 600 + index, name: `Bitácora ${index + 1}`, parentId: 104, systemKey: null,
+  })));
+  const page = await openFiles(context, backend);
+  const tree = page.getByRole("complementary", { name: "Proyectos" });
+  await tree.getByLabel("Buscar carpetas y proyectos").fill("bitácora");
+  const loadMore = tree.getByRole("button", { name: "Cargar más resultados" });
+  await loadMore.waitFor();
+  assert.equal(await tree.getByRole("button", { name: "Bitácora 21", exact: true }).count(), 0);
+  await loadMore.click();
+  const project = tree.getByRole("button", { name: "Quinta Bella Vista", exact: true }).locator("xpath=ancestor::li[1]");
+  const documents = project.getByRole("button", { name: "Documentos", exact: true }).locator("xpath=ancestor::li[1]");
+  const warranties = documents.getByRole("button", { name: "Garantías", exact: true }).locator("xpath=ancestor::li[1]");
+  await warranties.getByRole("button", { name: "Bitácora 21", exact: true }).waitFor();
+  assert.equal(await tree.getByRole("button", { name: "Quinta Bella Vista", exact: true }).count(), 1);
+  assert.equal(await loadMore.count(), 0);
 });
 
 test("descarga la versión con el nombre del servidor", async (context) => {
