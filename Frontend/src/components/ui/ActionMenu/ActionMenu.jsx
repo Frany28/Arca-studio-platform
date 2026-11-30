@@ -35,6 +35,7 @@ function MenuDivider() {
  * @param {ActionMenuItem[]} props.items - Acciones disponibles.
  * @param {(item: ActionMenuItem) => void} props.onSelect - Recibe la acción elegida tras cerrar el menú.
  * @param {string} props.triggerLabel - Nombre accesible del disparador.
+ * @param {string} [props.triggerText] - Texto visible para un disparador sin icono.
  * @param {string} [props.title] - Encabezado opcional no interactivo del menú.
  * @param {string} [props.menuLabel] - Nombre accesible del menú; usa `title` o `triggerLabel` por defecto.
  * @param {string} [props.tooltip] - Tooltip del disparador.
@@ -62,6 +63,7 @@ function ActionMenu({
   tooltip,
   tooltipOpen,
   triggerLabel,
+  triggerText,
   type = "Ghost",
 }) {
   const triggerRef = useRef(null);
@@ -203,8 +205,9 @@ function ActionMenu({
           type={type}
           size={size}
           state={open ? "Focused" : "Default"}
-          showText={false}
-          showLeftIcon
+          showText={Boolean(triggerText)}
+          fitContent={Boolean(triggerText)}
+          showLeftIcon={!triggerText}
           iconLeft={<More size="20" color="currentColor" />}
           showRightIcon={false}
           disabled={disabled}
@@ -219,7 +222,9 @@ function ActionMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={toggleMenu}
-        />
+        >
+          {triggerText}
+        </Button>
       </span>
 
       {open && typeof document !== "undefined"

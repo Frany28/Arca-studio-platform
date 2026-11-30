@@ -815,6 +815,7 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await dialog.getByRole("button", { name: "Crear" }).click();
   await dialog.waitFor({ state: "detached" });
   await tree.getByRole("button", { exact: true, name: "Certificados" }).waitFor();
+  assert.equal(await tree.getByRole("button", { name: /Acciones de la carpeta Certificados/ }).count(), 0, "la fila nueva no tiene menú");
   await page.getByText("Carpeta creada").waitFor();
   assert.deepEqual(backend.requests.find((request) => request.method === "POST").body, { name: "Certificados", parentId: 104 });
 
@@ -825,13 +826,14 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await page.getByText("Ya existe una carpeta con ese nombre en esta ubicación.").waitFor();
   await page.getByRole("button", { name: "Cancelar" }).click();
 
-  await tree.getByRole("button", { name: "Opciones de la carpeta Certificados" }).click();
+  await tree.getByRole("button", { exact: true, name: "Certificados" }).click();
+  await tree.getByRole("button", { name: "Acciones de la carpeta Certificados", exact: true }).click();
   await page.getByRole("menuitem", { name: "Renombrar" }).click();
   await page.getByLabel("Nombre de la carpeta").fill("Certificados de obra");
   await page.getByRole("button", { name: "Guardar" }).click();
   await tree.getByRole("button", { exact: true, name: "Certificados de obra" }).waitFor();
 
-  await tree.getByRole("button", { name: "Opciones de la carpeta Certificados de obra" }).click();
+  await tree.getByRole("button", { name: "Acciones de la carpeta Certificados de obra", exact: true }).click();
   await page.getByRole("menuitem", { name: "Retirar carpeta" }).click();
   const confirm = page.locator("[data-admin-file-folder-removal]");
   await confirm.getByText("Los archivos guardados y sus versiones nunca se eliminan.").waitFor();
@@ -839,7 +841,7 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await page.getByText("Carpeta retirada").waitFor();
   await tree.getByRole("button", { exact: true, name: "Certificados de obra" }).waitFor({ state: "detached" });
 
-  await tree.getByRole("button", { name: "Opciones de la carpeta Planos de obra" }).waitFor();
+  await tree.getByRole("button", { name: "Planos de obra", exact: true }).waitFor();
   await page.getByLabel("Buscar carpetas y proyectos").fill("garan");
   const apartment = tree.getByRole("button", { name: "Apartamento JC", exact: true }).locator("xpath=ancestor::li[1]");
   await apartment.getByRole("button", { name: "Garantías", exact: true }).click();
@@ -855,7 +857,8 @@ test("las carpetas con contenido no se retiran y el error se comunica", async (c
   const tree = page.getByRole("complementary", { name: "Proyectos" });
   await tree.getByRole("button", { name: "Mostrar carpetas de Quinta Bella Vista" }).click();
   await tree.getByRole("button", { name: "Mostrar carpetas de Documentos" }).click();
-  await tree.getByRole("button", { name: "Opciones de la carpeta Planos de obra" }).click();
+  await tree.getByRole("button", { name: "Planos de obra", exact: true }).click();
+  await tree.getByRole("button", { name: "Acciones de la carpeta Planos de obra", exact: true }).click();
   await page.getByRole("menuitem", { name: "Retirar carpeta" }).click();
   await page.locator("[data-admin-file-folder-removal]").getByRole("button", { name: "Retirar carpeta" }).click();
   await page.getByText(/Solo se pueden retirar carpetas vacías/).waitFor();
@@ -932,7 +935,7 @@ for (const [theme, width] of [
     await search.clear();
     await button("Actas firmadas").waitFor();
     assert.equal(await button("Actas firmadas").getAttribute("aria-current"), "true");
-    await tree.getByRole("button", { name: "Opciones de la carpeta Actas firmadas" }).waitFor();
+    await button("Acciones de la carpeta Actas firmadas").waitFor();
     await button("Cargar más proyectos").click();
     await button("Cargar más proyectos").waitFor({ state: "detached" });
     assert.equal(await button("Quintana Norte").count(), 1, "la página siguiente no duplica la rama seleccionada");

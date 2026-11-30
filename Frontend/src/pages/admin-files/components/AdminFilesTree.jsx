@@ -19,13 +19,12 @@ const FOLDER_ACTIONS = Object.freeze([
 ]);
 
 /**
- * Fila del árbol: selecciona el proyecto o la carpeta, despliega sus subcarpetas y, en carpetas
- * personalizadas, ofrece renombrar y retirar. Las predeterminadas no tienen acciones (protegidas).
+ * Fila del árbol: selecciona el proyecto o la carpeta y despliega sus subcarpetas.
  *
  * @param {Object} props - Nodo, nivel, estado y callbacks.
  * @returns {import("react").ReactElement} Elemento de lista.
  */
-function TreeRow({ actionsDisabled, activeBranch = false, children, depth, expanded, hasChildren, label, menu, onSelect, onToggle, selected }) {
+function TreeRow({ actionsDisabled, activeBranch = false, children, depth, expanded, hasChildren, label, onSelect, onToggle, selected }) {
   const highlighted = selected || activeBranch;
   return (
     <li className="flex flex-col gap-[12px]">
@@ -49,7 +48,6 @@ function TreeRow({ actionsDisabled, activeBranch = false, children, depth, expan
           <Folder2 size="20" variant="Linear" color="currentColor" className="shrink-0" aria-hidden="true" />
           <span className="truncate" title={label}>{label}</span>
         </button>
-        {menu}
         {hasChildren ? (
           // Chevron sin superficie propia (Figma 3727:682770): el hover lo pinta la fila entera; el
           // Button Ghost añadía su fondo primary-10 encima. El foco usa el mismo anillo que la fila.
@@ -79,7 +77,6 @@ function TreeRow({ actionsDisabled, activeBranch = false, children, depth, expan
 function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
   return nodes.map((folder) => {
     const key = `f:${folder.id}`;
-    const { canManage } = getFolderCapabilities(folder);
     const selected = state.selection.projectId === project.id && state.selection.folderId === folder.id;
     const path = [...ancestors, folder.id];
     return (
@@ -93,17 +90,6 @@ function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
         actionsDisabled={state.actionsDisabled}
         onSelect={() => state.onSelect({ folderId: folder.id, projectId: project.id }, state.searching ? path : [], project)}
         onToggle={() => state.onToggle(key)}
-        menu={canManage ? (
-          <ActionMenu
-            items={FOLDER_ACTIONS}
-            triggerLabel={`Opciones de la carpeta ${folder.name}`}
-            menuLabel={`Acciones para ${folder.name}`}
-            tooltip="Más opciones"
-            menuWidthClassName="w-[200px]"
-            disabled={state.actionsDisabled}
-            onSelect={(item) => (item.id === "rename" ? state.onRename(project, folder) : state.onRemove(project, folder))}
-          />
-        ) : null}
       >
         <FolderNodes ancestors={path} depth={depth + 1} nodes={folder.children} project={project} state={state} />
       </TreeRow>
@@ -118,14 +104,14 @@ function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
  * @param {Object} props - Ramas, expansión inicial, selección y acciones.
  * @returns {import("react").ReactElement} Lista anidada.
  */
-function TreeBranches({ actionsDisabled, branches, expanded, onRemove, onRename, onSelect, onToggle, searchExpanded, searching, selection }) {
+function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle, searchExpanded, searching, selection }) {
   const [overrides, setOverrides] = useState(() => new Map());
   const isExpanded = (key) => overrides.get(key) ?? (expanded.has(key) || searchExpanded.has(key));
   const toggle = (key) => {
     if (searching) setOverrides((current) => new Map(current).set(key, !isExpanded(key)));
     else onToggle(key);
   };
-  const state = { actionsDisabled, isExpanded, onRemove, onRename, onSelect, onToggle: toggle, searching, selection };
+  const state = { actionsDisabled, isExpanded, onSelect, onToggle: toggle, searching, selection };
 
   return (
     <ul className="flex flex-col gap-[12px] pt-[4px]" aria-label="Proyectos y carpetas">
@@ -185,7 +171,7 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFol
 
   let content;
   if (branches.length) {
-    content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} onRemove={onRemoveFolder} onRename={onRenameFolder} {...{ actionsDisabled, expanded, onSelect, onToggle, selection }} />;
+    content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} {...{ actionsDisabled, expanded, onSelect, onToggle, selection }} />;
   } else if (tree.loading) {
     content = <Loader preset="adminFilesTree" count={8} label={searching ? "Buscando proyectos y carpetas" : "Cargando proyectos"} />;
   } else if (error) {
@@ -205,39 +191,53 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFol
 
   return (
     <aside className="flex min-w-0 flex-col gap-[24px]" aria-labelledby="admin-files-tree-title">
-      <div className="flex items-center gap-[8px]">
-        <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">Proyectos</h2>
-        <div className="min-w-0 flex-1 basis-[182px]">
-          <Input
-            type="Default input"
+      <div className="flex flex-col gap-[8px]">
+        <div className="flex items-center gap-[8px]">
+          <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">Proyectos</h2>
+          <div className="min-w-0 flex-1 basis-[182px]">
+            <Input
+              type="Default input"
+              size="M"
+              value={tree.search.query}
+              placeholder="Buscar..."
+              maxLength={100}
+              showLabel={false}
+              showHint={false}
+              showLeftIcon
+              showRightIcon={false}
+              required={false}
+              leftIcon={<SearchNormal1 size="20" color="currentColor" />}
+              className="w-full max-w-none"
+              aria-label="Buscar carpetas y proyectos"
+              onChange={(event) => tree.search.setQuery(event.target.value)}
+            />
+          </div>
+          <Button
+            theme="Primary"
+            type="Solid"
             size="M"
-            value={tree.search.query}
-            placeholder="Buscar..."
-            maxLength={100}
-            showLabel={false}
-            showHint={false}
+            showText={false}
             showLeftIcon
+            iconLeft={<Add size="20" color="currentColor" />}
             showRightIcon={false}
-            required={false}
-            leftIcon={<SearchNormal1 size="20" color="currentColor" />}
-            className="w-full max-w-none"
-            aria-label="Buscar carpetas y proyectos"
-            onChange={(event) => tree.search.setQuery(event.target.value)}
+            disabled={actionsDisabled || !capabilities.canCreateChild}
+            tooltip={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : capabilities.createReason}
+            aria-label={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${capabilities.createReason}`}
+            onClick={() => onCreateFolder(project, selectedFolder)}
           />
         </div>
-        <Button
-          theme="Primary"
-          type="Solid"
-          size="M"
-          showText={false}
-          showLeftIcon
-          iconLeft={<Add size="20" color="currentColor" />}
-          showRightIcon={false}
-          disabled={actionsDisabled || !capabilities.canCreateChild}
-          tooltip={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : capabilities.createReason}
-          aria-label={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${capabilities.createReason}`}
-          onClick={() => onCreateFolder(project, selectedFolder)}
-        />
+        {capabilities.canManage ? (
+          <ActionMenu
+            key={selectedFolder.id}
+            className="self-end"
+            items={FOLDER_ACTIONS}
+            triggerText="Acciones"
+            triggerLabel={`Acciones de la carpeta ${selectedFolder.name}`}
+            menuWidthClassName="w-[200px]"
+            disabled={actionsDisabled}
+            onSelect={(item) => (item.id === "rename" ? onRenameFolder(project, selectedFolder) : onRemoveFolder(project, selectedFolder))}
+          />
+        ) : null}
       </div>
 
       <div className="relative min-h-0">
