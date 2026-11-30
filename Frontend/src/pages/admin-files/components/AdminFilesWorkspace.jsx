@@ -6,7 +6,6 @@ import HorizontalTabMenu from "../../../components/ui/HorizontalTabMenu/Horizont
 import Loader from "../../../components/ui/Loader/Loader.jsx";
 import TabPanel from "../../../components/ui/TabPanel.jsx";
 import CursorPaginationNav from "../../admin-services-quotes/components/CursorPaginationNav.jsx";
-import StatusConfirmationModal from "../../admin-services-quotes/components/StatusConfirmationModal.jsx";
 import { useAlertFeedback } from "../../admin-services-quotes/hooks/useAlertFeedback.js";
 import { useAdminFileFolderActions } from "../hooks/useAdminFileFolderActions.js";
 import { useAdminFileVersionDownload } from "../hooks/useAdminFileVersionDownload.js";
@@ -32,24 +31,8 @@ const TAB_LABELS = ADMIN_FILES_TABS.map((tab) => tab.label);
 const FOOTER_BUTTON_GEOMETRY = { next: { height: 41, width: 114 }, previous: { height: 41, width: 75 } };
 
 /**
- * Textos de la confirmación «Retirar carpeta» (StatusConfirmationModal, variante Danger).
- *
- * @param {{folder: Object, project: Object}|null} removal - Carpeta pendiente.
- * @returns {Object} Textos del diálogo.
- */
-function describeRemoval(removal) {
-  return {
-    actionLabel: "Retirar carpeta",
-    activating: false,
-    description: "Solo se retiran carpetas personalizadas vacías. Los archivos guardados y sus versiones nunca se eliminan.",
-    detail: removal ? `${removal.project.name} › ${removal.folder.name}` : "",
-    title: "¿Retirar esta carpeta?",
-  };
-}
-
-/**
  * Área de trabajo del administrador (Figma 3727:683873): pestañas, árbol (solo en Aprobados),
- * barra, tabla y paginación, más las operaciones de carpetas, la descarga de versiones (U1) y el
+ * barra, tabla y paginación, más la creación de carpetas, la descarga de versiones (U1) y el
  * visor con revisión, historial, restauración y garantías (U2), y «+ Nuevo» y «Reemplazar archivo»
  * (U3). Los PDF de cotizaciones del proyecto se abren en su propio visor con el historial comercial. Tras cada operación confirmada se
  * recargan la tabla y las métricas; el historial lo recarga el propio visor. Con espacio suficiente
@@ -104,13 +87,9 @@ function AdminFilesWorkspace({ onMetricsStale }) {
     onFolderCreated: (folder, projectId) => {
       setExpanded((current) => new Set([...current, `p:${projectId}`, ...(folder.parentId ? [`f:${folder.parentId}`] : [])]));
     },
-    onFolderRemoved: (folderId, projectId) => {
-      if (selection.folderId === folderId) selectScope({ folderId: null, projectId });
-      onMetricsStale();
-    },
     onFoldersChange: tree.replaceProjectFolders,
   });
-  const operationInProgress = folders.removing || Boolean(downloads.downloadingVersionId) || Boolean(quoteDownloads.downloadingKey);
+  const operationInProgress = Boolean(downloads.downloadingVersionId) || Boolean(quoteDownloads.downloadingKey);
 
   // Destino de «+ Nuevo»: la carpeta seleccionada en el árbol (con su número de archivos).
   const selectedProject = tree.getProject(selection.projectId);
@@ -270,8 +249,6 @@ function AdminFilesWorkspace({ onMetricsStale }) {
                 return next;
               })}
               onCreateFolder={folders.openCreate}
-              onRenameFolder={folders.openRename}
-              onRemoveFolder={folders.requestRemoval}
             />
             {tablePanel}
           </div>
@@ -317,15 +294,6 @@ function AdminFilesWorkspace({ onMetricsStale }) {
           onClose={() => setWarrantyItem(null)}
         />
       ) : null}
-      <StatusConfirmationModal
-        change={folders.removal}
-        submitting={folders.removing}
-        describe={describeRemoval}
-        dialogAttribute="data-admin-file-folder-removal"
-        iconAttribute="data-admin-file-folder-removal-icon"
-        onCancel={folders.cancelRemoval}
-        onConfirm={folders.confirmRemoval}
-      />
       <AdminFileReviewResultDialog
         action={reviewResult}
         getReturnFocus={() => tabsRef.current?.querySelector('[role="tab"][aria-selected="true"]') ?? null}

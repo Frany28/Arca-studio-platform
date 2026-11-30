@@ -188,7 +188,7 @@ test("the file manager API builds the documented admin routes", async () => {
   assert.equal(request.url, "/api/admin/files/folders?search=garan");
 });
 
-test("the page offers no file deletion and keeps the default activation off", async () => {
+test("the page offers no file deletion or folder removal", async () => {
   const [table, workspace, api] = await Promise.all([
     readFile(new URL("../src/pages/admin-files/components/AdminFilesTable.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/admin-files/components/AdminFilesWorkspace.jsx", import.meta.url), "utf8"),
@@ -196,5 +196,5 @@ test("the page offers no file deletion and keeps the default activation off", as
   ]);
   assert.doesNotMatch(table, /label: "Eliminar"|>Eliminar</);
   assert.doesNotMatch(api, /\/files\/\$\{[^}]+\}`,\s*\{\s*method: "DELETE"/);
-  assert.match(workspace, /Los archivos guardados y sus versiones nunca se eliminan/);
+  assert.doesNotMatch(workspace, /data-admin-file-folder-removal|onRemoveFolder/);
 });

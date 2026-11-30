@@ -1048,11 +1048,11 @@ Validación, capturas y diferencias respecto a Figma:
   `Proyecto/`) con el icono de carpeta del árbol (`AdminFileDestinationPath`,
   `getFolderDestinationPath`): completa en varias líneas si es larga (`wrap-anywhere`), sin «…»;
   los lectores de pantalla la oyen como «Destino: …». El aviso de subida y el conflicto usan la misma ruta.
-  El archivo queda en esa ubicación y la navegación no cambia tras crear. Al seleccionar una carpeta
-  personalizada, el botón de texto «Acciones» ofrece «Renombrar» y «Retirar carpeta» (solo vacías,
-  lo comprueba el backend). Las filas solo muestran el nombre y, si hay subcarpetas, la flecha;
-  las predeterminadas («Panorámicas», «Documentos › Garantías», etc.) no tienen acciones. No se
-  ofrece mover carpetas (D13). El formulario reutiliza el patrón Modal + Input (Figma no lo diseña).
+  El archivo queda en esa ubicación y la navegación no cambia tras crear. Las carpetas
+  predeterminadas y personalizadas usan la misma fila: icono, nombre y flecha si hay subcarpetas.
+  El nombre y la flecha son botones de navegación accesibles con teclado. El árbol no ofrece
+  acciones para renombrar, retirar ni mover carpetas. El formulario de creación reutiliza
+  el patrón Modal + Input (Figma no lo diseña).
 - Conservación: los archivos guardados y sus versiones se conservan. Pendientes ofrece «Revisar».
   Aprobados muestra el ojo, la descarga y «Más opciones» con el historial, «Reemplazar archivo»
   (U3) y, en «Documentos › Garantías» y sus subcarpetas, «Garantías». Su columna Acciones mide 176 px.

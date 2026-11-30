@@ -756,7 +756,7 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
-test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizadas", async (context) => {
+test("el árbol acota la tabla, busca carpetas y crea carpetas personalizadas", async (context) => {
   const backend = createBackend();
   const page = await openFiles(context, backend);
   const tree = page.getByRole("complementary", { name: "Proyectos" });
@@ -772,7 +772,6 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
 
   await tree.getByRole("button", { exact: true, name: "Portada del proyecto" }).click();
   assert.match(await create.getAttribute("aria-label"), /no admite subcarpetas/);
-  assert.equal(await tree.getByRole("button", { name: "Opciones de la carpeta Portada del proyecto" }).count(), 0, "Predeterminadas protegidas");
 
   await tree.getByRole("button", { name: "Mostrar carpetas de Documentos" }).click();
   await tree.getByRole("button", { exact: true, name: "Garantías" }).click();
@@ -815,7 +814,6 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await dialog.getByRole("button", { name: "Crear" }).click();
   await dialog.waitFor({ state: "detached" });
   await tree.getByRole("button", { exact: true, name: "Certificados" }).waitFor();
-  assert.equal(await tree.getByRole("button", { name: /Acciones de la carpeta Certificados/ }).count(), 0, "la fila nueva no tiene menú");
   await page.getByText("Carpeta creada").waitFor();
   assert.deepEqual(backend.requests.find((request) => request.method === "POST").body, { name: "Certificados", parentId: 104 });
 
@@ -827,19 +825,9 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await page.getByRole("button", { name: "Cancelar" }).click();
 
   await tree.getByRole("button", { exact: true, name: "Certificados" }).click();
-  await tree.getByRole("button", { name: "Acciones de la carpeta Certificados", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Renombrar" }).click();
-  await page.getByLabel("Nombre de la carpeta").fill("Certificados de obra");
-  await page.getByRole("button", { name: "Guardar" }).click();
-  await tree.getByRole("button", { exact: true, name: "Certificados de obra" }).waitFor();
-
-  await tree.getByRole("button", { name: "Acciones de la carpeta Certificados de obra", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Retirar carpeta" }).click();
-  const confirm = page.locator("[data-admin-file-folder-removal]");
-  await confirm.getByText("Los archivos guardados y sus versiones nunca se eliminan.").waitFor();
-  await confirm.getByRole("button", { name: "Retirar carpeta" }).click();
-  await page.getByText("Carpeta retirada").waitFor();
-  await tree.getByRole("button", { exact: true, name: "Certificados de obra" }).waitFor({ state: "detached" });
+  const createdFolder = backend.projects[0].folders.find((folder) => folder.name === "Certificados");
+  await waitUntil(() => itemRequests(backend).at(-1).search.folderId === String(createdFolder.id));
+  assert.equal(await tree.getByRole("button", { exact: true, name: "Certificados" }).getAttribute("aria-current"), "true");
 
   await tree.getByRole("button", { name: "Planos de obra", exact: true }).waitFor();
   await page.getByLabel("Buscar carpetas y proyectos").fill("garan");
@@ -850,20 +838,76 @@ test("el árbol acota la tabla, busca carpetas y gestiona carpetas personalizada
   await page.getByText("No hay coincidencias").waitFor();
 });
 
-test("las carpetas con contenido no se retiran y el error se comunica", async (context) => {
-  const backend = createBackend();
-  backend.projects[0].folders.push({ fileCount: 0, id: 151, name: "Sub", parentId: 150, systemKey: null });
-  const page = await openFiles(context, backend);
-  const tree = page.getByRole("complementary", { name: "Proyectos" });
-  await tree.getByRole("button", { name: "Mostrar carpetas de Quinta Bella Vista" }).click();
-  await tree.getByRole("button", { name: "Mostrar carpetas de Documentos" }).click();
-  await tree.getByRole("button", { name: "Planos de obra", exact: true }).click();
-  await tree.getByRole("button", { name: "Acciones de la carpeta Planos de obra", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Retirar carpeta" }).click();
-  await page.locator("[data-admin-file-folder-removal]").getByRole("button", { name: "Retirar carpeta" }).click();
-  await page.getByText(/Solo se pueden retirar carpetas vacías/).waitFor();
-  await tree.getByRole("button", { exact: true, name: "Planos de obra" }).waitFor();
-});
+for (const theme of ["light", "dark"]) {
+  for (const width of [360, 375, 768, 1024, 1440, 1920]) {
+    test(`árbol de carpetas · navegación exclusiva (${theme}, ${width} px)`, async (context) => {
+      const backend = createBackend();
+      backend.projects[0].folders.push({ fileCount: 0, id: 151, name: "Borradores de planos", parentId: 150, systemKey: null });
+      const page = await openFiles(context, backend, { theme, viewport: { width, height: 900 } });
+      const tree = page.getByRole("complementary", { name: "Proyectos" });
+      const button = (name) => tree.getByRole("button", { name, exact: true });
+      const row = (name) => button(name).locator("xpath=..");
+      const folderMenu = tree.locator('[aria-haspopup="menu"]');
+      const folderActions = page.getByRole("menuitem", { name: /^(Renombrar|Retirar carpeta)$/, includeHidden: true });
+      const treeTop = () => tree.locator("[data-admin-files-tree-viewport]").evaluate((node) =>
+        node.getBoundingClientRect().top - node.closest("aside").getBoundingClientRect().top);
+
+      await button("Mostrar carpetas de Quinta Bella Vista").click();
+      const defaultChevron = button("Mostrar carpetas de Documentos");
+      assert.equal(await defaultChevron.getAttribute("aria-expanded"), "false");
+      await defaultChevron.click();
+      assert.equal(await button("Ocultar carpetas de Documentos").getAttribute("aria-expanded"), "true");
+      assert.equal(await row("Documentos").locator("button").count(), 2);
+      assert.equal(await row("Portada del proyecto").locator("button").count(), 1);
+
+      const initialTreeTop = await treeTop();
+      const custom = button("Planos de obra");
+      const nested = button("Borradores de planos");
+      const toggle = row("Planos de obra").locator("button[aria-expanded]");
+      assert.equal(await row("Planos de obra").locator("button").count(), 2);
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await nested.count(), 0);
+      await custom.hover();
+      assert.equal(await folderMenu.count(), 0);
+      await custom.focus();
+      await page.keyboard.press("Enter");
+      await waitUntil(() => itemRequests(backend).at(-1).search.folderId === "150");
+      assert.equal(await custom.getAttribute("aria-current"), "true");
+      assert.equal(await folderMenu.count(), 0);
+      assert.equal(await treeTop(), initialTreeTop, "seleccionar una carpeta no añade una fila en la cabecera");
+
+      await page.keyboard.press("Tab");
+      assert.equal(await toggle.evaluate((node) => node === document.activeElement && node.matches(":focus-visible")), true);
+      await page.keyboard.press("Space");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+      assert.equal(await custom.getAttribute("aria-current"), "true", "desplegar no cambia la selección");
+      const children = row("Planos de obra").locator("xpath=following-sibling::ul");
+      await children.getByRole("button", { name: "Borradores de planos", exact: true }).waitFor();
+      assert.equal(await row("Borradores de planos").locator("button").count(), 1, "una carpeta sin subcarpetas solo tiene el botón de selección");
+
+      await page.keyboard.press("Tab");
+      assert.equal(await nested.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("Enter");
+      await waitUntil(() => itemRequests(backend).at(-1).search.folderId === "151");
+      assert.equal(await nested.getAttribute("aria-current"), "true");
+      assert.equal(await custom.getAttribute("aria-current"), null);
+      await page.getByText("No hay coincidencias").waitFor();
+      assert.equal(await folderMenu.count(), 0);
+      assert.equal(await folderActions.count(), 0);
+
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await toggle.evaluate((node) => node === document.activeElement), true);
+      await page.keyboard.press("Enter");
+      assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+      await nested.waitFor({ state: "detached" });
+      await page.keyboard.press("Space");
+      await nested.waitFor();
+      assert.equal(await nested.getAttribute("aria-current"), "true", "la selección se conserva al volver a expandir");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      assert.equal(backend.requests.some(({ method }) => method === "PATCH" || method === "DELETE"), false);
+    });
+  }
+}
 
 for (const [theme, width] of [
   ["light", 375], ["light", 768], ["light", 1440], ["dark", 375], ["dark", 768], ["dark", 1440],
@@ -935,7 +979,7 @@ for (const [theme, width] of [
     await search.clear();
     await button("Actas firmadas").waitFor();
     assert.equal(await button("Actas firmadas").getAttribute("aria-current"), "true");
-    await button("Acciones de la carpeta Actas firmadas").waitFor();
+    assert.equal(await tree.locator('[aria-haspopup="menu"]').count(), 0);
     await button("Cargar más proyectos").click();
     await button("Cargar más proyectos").waitFor({ state: "detached" });
     assert.equal(await button("Quintana Norte").count(), 1, "la página siguiente no duplica la rama seleccionada");
@@ -2596,27 +2640,31 @@ for (const theme of ["light", "dark"]) {
       await selectQuintaFolder(page, ["Documentos", "Planos de obra", LONG_FOLDER, UNBROKEN_FOLDER]);
       await page.getByRole("button", { name: "Nuevo archivo" }).click();
       const dialog = uploadDialog(page);
-      await dialog.locator("input[type='file']").setInputFiles([pdfFile("plano.pdf"), pdfFile("memoria.pdf"), pdfFile("acta-de-inicio.pdf")]);
+      const filenames = ["plano.pdf", "memoria.pdf", "acta-de-inicio.pdf"];
+      await dialog.locator("input[type='file']").setInputFiles(filenames.map(pdfFile));
       await dialog.getByRole("button", { name: "Confirmar" }).click();
-      await dialog.getByText("Fallido").nth(2).waitFor();
+      const failedStatuses = dialog.getByText("Fallido", { exact: true });
+      await failedStatuses.nth(filenames.length - 1).waitFor();
       await page.waitForTimeout(350);
 
-      const layout = await page.evaluate(() => {
-        const root = document.querySelector("[data-admin-file-upload]");
+      const removeButtons = dialog.getByRole("button", { name: /^Eliminar archivo / });
+      assert.equal(await removeButtons.count(), filenames.length, "cada tarjeta fallida ofrece una papelera");
+      const layout = await removeButtons.evaluateAll((buttons) => {
+        const root = buttons[0].closest("[data-admin-file-upload]");
         const dialogBox = root.getBoundingClientRect();
         const errors = [...root.querySelectorAll("[id$='-error']")];
         return {
           cards: errors.map((error) => {
             const card = document.getElementById(error.id.replace(/-error$/, ""));
             const style = getComputedStyle(error);
-            const button = [...card.querySelectorAll("button")].find((candidate) => candidate.textContent.trim() === "Eliminar");
+            const button = buttons.find((candidate) => card.contains(candidate));
             const box = card.getBoundingClientRect();
-            const buttonBox = button.getBoundingClientRect();
+            const buttonBox = button?.getBoundingClientRect();
             return {
-              bottom: box.bottom, buttonInside: buttonBox.left >= box.left && buttonBox.right <= box.right && buttonBox.top >= box.top && buttonBox.bottom <= box.bottom,
-              clipped: error.scrollWidth > error.clientWidth + 1, describedBy: (button.getAttribute("aria-describedby") || "").split(" ").includes(error.id),
+              bottom: box.bottom, buttonInside: Boolean(buttonBox && buttonBox.left >= box.left && buttonBox.right <= box.right && buttonBox.top >= box.top && buttonBox.bottom <= box.bottom),
+              clipped: error.scrollWidth > error.clientWidth + 1, describedBy: (button?.getAttribute("aria-describedby") || "").split(" ").includes(error.id),
               ellipsis: style.textOverflow === "ellipsis", inDialog: box.left >= dialogBox.left && box.right <= dialogBox.right, nowrap: style.whiteSpace === "nowrap",
-              text: error.textContent, top: box.top,
+              id: card.id, removeLabel: button?.getAttribute("aria-label"), text: error.textContent, top: box.top,
             };
           }),
           dialog: { left: dialogBox.left, right: dialogBox.right },
@@ -2625,11 +2673,12 @@ for (const theme of ["light", "dark"]) {
         };
       });
       const detail = JSON.stringify(layout);
-      assert.equal(layout.cards.length, 3, `las tres tarjetas se conservan: ${detail}`);
+      assert.equal(layout.cards.length, filenames.length, `las tres tarjetas se conservan: ${detail}`);
       assert.ok(layout.pageOverflow <= 0 && layout.dialog.left >= 0 && layout.dialog.right <= layout.viewport, `sin desbordamiento: ${detail}`);
+      const path = `Quinta Bella Vista/Documentos/Planos de obra/${LONG_FOLDER}/${UNBROKEN_FOLDER}`;
+      const conflictMessage = `Ya existe un archivo con ese nombre en «${path}». No se reemplazó nada: cancela o usa «Reemplazar archivo» en ese archivo para subir una versión nueva.`;
       for (const card of layout.cards) {
-        assert.ok(card.text.includes(`Quinta Bella Vista/Documentos/Planos de obra/${LONG_FOLDER}/${UNBROKEN_FOLDER}`), "la ruta completa, con nombres largos");
-        assert.ok(card.text.endsWith("No se reemplazó nada: cancela o usa «Reemplazar archivo» en ese archivo para subir una versión nueva."), "el mensaje termina completo");
+        assert.equal(card.text, conflictMessage, "el mensaje conserva la ruta completa y la indicación de reemplazo");
         assert.deepEqual([card.ellipsis, card.nowrap, card.clipped], [false, false, false], `sin recorte: ${detail}`);
         assert.ok(card.inDialog && card.buttonInside, `tarjeta y acción dentro de su contenedor: ${detail}`);
         assert.equal(card.describedBy, true, "el motivo describe el botón «Eliminar»");
@@ -2637,13 +2686,19 @@ for (const theme of ["light", "dark"]) {
       const sorted = [...layout.cards].sort((left, right) => left.top - right.top);
       for (let index = 1; index < sorted.length; index += 1) assert.ok(sorted[index].top >= sorted[index - 1].bottom - 0.5, `las tarjetas no se superponen: ${detail}`);
       assert.equal(await dialog.getByRole("button", { name: "Intenta de nuevo" }).count(), 0, "un conflicto no ofrece reintento");
-      // Con varias tarjetas el área se desplaza: cada acción y el pie del diálogo siguen alcanzables.
-      for (const button of await dialog.getByRole("button", { exact: true, name: "Eliminar" }).all()) {
-        await button.scrollIntoViewIfNeeded();
-        assert.equal(await button.isVisible(), true);
-      }
       assert.equal(await dialog.getByRole("button", { exact: true, name: "Cerrar" }).isVisible(), true);
       if (SCREENSHOT_DIR) await page.screenshot({ path: `${SCREENSHOT_DIR}/conflict-${theme}-${width}.png` });
+
+      for (const [index, filename] of filenames.entries()) {
+        const name = `Eliminar archivo ${filename}`;
+        const card = layout.cards.find((entry) => entry.removeLabel === name);
+        assert.ok(card, `la tarjeta de ${filename} tiene su propia papelera`);
+        const temporaryCard = dialog.locator(`[id="${card.id}"]`);
+        await temporaryCard.getByRole("button", { exact: true, name }).click();
+        await temporaryCard.waitFor({ state: "detached" });
+        assert.equal(await failedStatuses.count(), filenames.length - index - 1, "solo desaparece la tarjeta retirada");
+      }
+      assert.equal(backend.requests.some(({ method }) => method === "DELETE"), false, "retirar una tarjeta no elimina archivos guardados");
     });
   }
 }

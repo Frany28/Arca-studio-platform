@@ -1,8 +1,7 @@
 import clsx from "clsx";
-import { Add, ArrowDown2, Edit2, Folder2, SearchNormal1, Trash } from "iconsax-react";
+import { Add, ArrowDown2, Folder2, SearchNormal1 } from "iconsax-react";
 import { useMemo, useState } from "react";
 
-import ActionMenu from "../../../components/ui/ActionMenu/ActionMenu.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import EmptyState from "../../../components/ui/EmptyState/EmptyState.jsx";
 import Input from "../../../components/ui/Input/Input.jsx";
@@ -13,10 +12,6 @@ import { buildFolderTree, buildTreeSearchResults, getFolderCapabilities } from "
 
 // Figma 3727:683873: superficies de 36 px cada 48 px, margen de 8 px y sangría de 17 px.
 const INDENT_PX = 17;
-const FOLDER_ACTIONS = Object.freeze([
-  { icon: Edit2, id: "rename", label: "Renombrar" },
-  { icon: Trash, id: "remove", label: "Retirar carpeta", separated: true, tone: "danger" },
-]);
 
 /**
  * Fila del árbol: selecciona el proyecto o la carpeta y despliega sus subcarpetas.
@@ -149,12 +144,12 @@ function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle,
  * @param {Object} props - Árbol (useAdminFilesTree), selección, carpetas expandidas y callbacks.
  * @returns {import("react").ReactElement} Columna del árbol.
  */
-function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFolder, onRenameFolder, onSelect, onToggle, selection, tree }) {
+function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, onToggle, selection, tree }) {
   const { viewportRef, scrollState, hasOverflow, syncScrollState, handlePositionChange } = useVerticalScrollBar();
   const project = tree.getProject(selection.projectId);
   const selectedFolder = project?.folders.find((folder) => folder.id === selection.folderId) || null;
   // Con un proyecto seleccionado sin carpeta, la carpeta nueva va a su raíz (D7 resuelta).
-  const capabilities = getFolderCapabilities(selectedFolder, { project: selection.folderId && !selectedFolder ? null : project });
+  const { canCreateChild, createReason } = getFolderCapabilities(selectedFolder, { project: selection.folderId && !selectedFolder ? null : project });
   const createTargetName = selectedFolder?.name ?? project?.name ?? "";
   const searching = Boolean(tree.search.applied);
   const { branches, expanded: searchExpanded } = useMemo(
@@ -191,53 +186,39 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onRemoveFol
 
   return (
     <aside className="flex min-w-0 flex-col gap-[24px]" aria-labelledby="admin-files-tree-title">
-      <div className="flex flex-col gap-[8px]">
-        <div className="flex items-center gap-[8px]">
-          <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">Proyectos</h2>
-          <div className="min-w-0 flex-1 basis-[182px]">
-            <Input
-              type="Default input"
-              size="M"
-              value={tree.search.query}
-              placeholder="Buscar..."
-              maxLength={100}
-              showLabel={false}
-              showHint={false}
-              showLeftIcon
-              showRightIcon={false}
-              required={false}
-              leftIcon={<SearchNormal1 size="20" color="currentColor" />}
-              className="w-full max-w-none"
-              aria-label="Buscar carpetas y proyectos"
-              onChange={(event) => tree.search.setQuery(event.target.value)}
-            />
-          </div>
-          <Button
-            theme="Primary"
-            type="Solid"
+      <div className="flex items-center gap-[8px]">
+        <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">Proyectos</h2>
+        <div className="min-w-0 flex-1 basis-[182px]">
+          <Input
+            type="Default input"
             size="M"
-            showText={false}
+            value={tree.search.query}
+            placeholder="Buscar..."
+            maxLength={100}
+            showLabel={false}
+            showHint={false}
             showLeftIcon
-            iconLeft={<Add size="20" color="currentColor" />}
             showRightIcon={false}
-            disabled={actionsDisabled || !capabilities.canCreateChild}
-            tooltip={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : capabilities.createReason}
-            aria-label={capabilities.canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${capabilities.createReason}`}
-            onClick={() => onCreateFolder(project, selectedFolder)}
+            required={false}
+            leftIcon={<SearchNormal1 size="20" color="currentColor" />}
+            className="w-full max-w-none"
+            aria-label="Buscar carpetas y proyectos"
+            onChange={(event) => tree.search.setQuery(event.target.value)}
           />
         </div>
-        {capabilities.canManage ? (
-          <ActionMenu
-            key={selectedFolder.id}
-            className="self-end"
-            items={FOLDER_ACTIONS}
-            triggerText="Acciones"
-            triggerLabel={`Acciones de la carpeta ${selectedFolder.name}`}
-            menuWidthClassName="w-[200px]"
-            disabled={actionsDisabled}
-            onSelect={(item) => (item.id === "rename" ? onRenameFolder(project, selectedFolder) : onRemoveFolder(project, selectedFolder))}
-          />
-        ) : null}
+        <Button
+          theme="Primary"
+          type="Solid"
+          size="M"
+          showText={false}
+          showLeftIcon
+          iconLeft={<Add size="20" color="currentColor" />}
+          showRightIcon={false}
+          disabled={actionsDisabled || !canCreateChild}
+          tooltip={canCreateChild ? `Nueva carpeta en ${createTargetName}` : createReason}
+          aria-label={canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${createReason}`}
+          onClick={() => onCreateFolder(project, selectedFolder)}
+        />
       </div>
 
       <div className="relative min-h-0">
