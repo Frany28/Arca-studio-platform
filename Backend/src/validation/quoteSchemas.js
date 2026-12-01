@@ -39,7 +39,8 @@ const quoteContent = {
     .min(1, "Añade al menos un servicio a la cotización.")
     .max(QUOTE_MAX_ITEMS, `Una cotización admite como máximo ${QUOTE_MAX_ITEMS} servicios.`),
   notes: quoteNotes,
-  projectId: bodyId,
+  projectId: bodyId.optional(),
+  projectRequestId: bodyId.optional(),
 };
 
 // Nombre de un proyecto nuevo: se normaliza (espacios) y se valida con las reglas del dominio.
@@ -82,7 +83,7 @@ function assertSingleClientSelection(body, context) {
     context.addIssue({ code: "custom", message: "Elige un cliente existente o escribe uno nuevo, no ambos.", path: ["newClient", "name"] });
   } else if (!hasClient && !hasNewClient) {
     context.addIssue({ code: "custom", message: "Selecciona el cliente o escribe el nombre de uno nuevo.", path: ["clientId"] });
-  } else if (hasNewClient && body.projectId !== undefined) {
+  } else if (hasNewClient && (body.projectId !== undefined || body.projectRequestId !== undefined)) {
     context.addIssue({ code: "custom", message: "Un cliente nuevo no tiene proyectos: escribe el nombre del proyecto.", path: ["projectId"] });
   } else if (hasNewClient && body.submissionId === undefined) {
     context.addIssue({ code: "custom", message: "Un cliente nuevo requiere el identificador de envío.", path: ["submissionId"] });
@@ -100,11 +101,12 @@ function assertSingleClientSelection(body, context) {
  */
 function assertSingleProjectSelection(body, context) {
   const hasProject = body.projectId !== undefined;
+  const hasRequest = body.projectRequestId !== undefined;
   const hasNewProject = body.newProjectName !== undefined;
-  if (hasProject && hasNewProject) {
-    context.addIssue({ code: "custom", message: "Elige un proyecto existente o escribe uno nuevo, no ambos.", path: ["newProjectName"] });
-  } else if (!hasProject && !hasNewProject) {
-    context.addIssue({ code: "custom", message: "Selecciona el proyecto o escribe el nombre de uno nuevo.", path: ["projectId"] });
+  if (Number(hasProject) + Number(hasRequest) + Number(hasNewProject) > 1) {
+    context.addIssue({ code: "custom", message: "Elige un proyecto o solicitud existente, o escribe uno nuevo.", path: [hasNewProject ? "newProjectName" : "projectId"] });
+  } else if (!hasProject && !hasRequest && !hasNewProject) {
+    context.addIssue({ code: "custom", message: "Selecciona el proyecto o solicitud, o escribe el nombre de uno nuevo.", path: ["projectId"] });
   } else if (hasNewProject && body.submissionId === undefined) {
     context.addIssue({ code: "custom", message: "Un proyecto nuevo requiere el identificador de envío.", path: ["submissionId"] });
   }
@@ -217,7 +219,7 @@ export const quoteUpdateSchema = z.object({
   body: z.object({
     ...quoteContent,
     expectedVersion: z.number({ error: "Indica la versión vigente que estás editando." }).int().min(1),
-  }).strict(),
+  }).strict().superRefine(assertSingleProjectSelection),
 });
 
 /**
@@ -243,5 +245,9 @@ export const quoteClientOptionsSchema = z.object({ query: optionsQuery });
 
 export const quoteProjectOptionsSchema = z.object({
   params: z.object({ clientId: positiveId }),
-  query: optionsQuery,
+  query: optionsQuery.extend({ cursor: z.string().optional().refine((value) => {
+    if (!value) return true;
+    const decoded = decodeCursor(value);
+    return Boolean(decoded && typeof decoded[0] === "string" && /^-?[1-9]\d*$/.test(String(decoded[1])));
+  }, "Cursor inválido.") }),
 });
