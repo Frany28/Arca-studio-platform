@@ -61,11 +61,12 @@ export async function loadSystemFolderFileTitles(client) {
  */
 export async function countProjectQuotes(client) {
   const result = await client.query(`
-    select quote_version.project_id, count(*)::int as quotes
+    select project.id as project_id, count(*)::int as quotes
     from public.quote_versions quote_version
-    inner join public.projects project on project.id = quote_version.project_id and project.deleted_at is null
+    left join public.project_requests quote_request on quote_request.id = quote_version.project_request_id and quote_request.status = 'converted'
+    inner join public.projects project on project.id = coalesce(quote_version.project_id, quote_request.converted_project_id) and project.deleted_at is null
     where quote_version.is_current
-    group by quote_version.project_id`);
+    group by project.id`);
   return result.rows;
 }
 
