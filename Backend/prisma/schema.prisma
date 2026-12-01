@@ -473,6 +473,7 @@ model project_requests {
   compatibility_scoring_version              String?                @db.VarChar(20)
   files                                      files[]                @relation("files_project_request")
   converted_files                            files[]                @relation("files_origin_project_request")
+  quote_versions                            quote_versions[]
   project_request_assignees                  project_request_assignees[]
   project_request_reviews                    project_request_reviews[]
   clients                                    clients                @relation(fields: [client_id], references: [id], map: "fk_project_requests_client")
@@ -916,7 +917,8 @@ model quote_versions {
   version_number Int
   client_id      BigInt
   client_name    String        @db.VarChar(150)
-  project_id     BigInt
+  project_id     BigInt?
+  project_request_id BigInt?
   project_name   String        @db.VarChar(150)
   notes          String?
   services_total Decimal       @db.Decimal(14, 2)
@@ -936,7 +938,8 @@ model quote_versions {
   restorations   quote_versions[] @relation("quote_version_restorations")
   quotes         quotes        @relation(fields: [quote_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_quote")
   clients        clients       @relation(fields: [client_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_client")
-  projects       projects      @relation(fields: [project_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_project")
+  projects       projects?     @relation(fields: [project_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_project")
+  project_requests project_requests? @relation(fields: [project_request_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_project_request")
   users          users         @relation("quote_versions_created_by", fields: [created_by], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_versions_created_by")
   quote_items    quote_items[]
   quote_pdf_document quote_pdf_documents?
@@ -946,6 +949,7 @@ model quote_versions {
   @@index([services_total, quote_id], map: "quote_versions_current_total_idx", where: raw("is_current"))
   @@index([client_id], map: "idx_quote_versions_client_id")
   @@index([project_id], map: "idx_quote_versions_project_id")
+  @@index([project_request_id], map: "idx_quote_versions_project_request_id")
 }
 
 /// Conceptos inmutables de una versión: versión del servicio cotizada, cantidad, tarifa aplicada y subtotal.
