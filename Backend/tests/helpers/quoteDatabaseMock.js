@@ -110,7 +110,7 @@ function quoteRow(state, quote, versionNumber) {
     editor_last_name: editor.lastName,
     id: String(quote.id),
     notes: version.notes,
-    project_id: String(version.projectId),
+    project_id: version.projectId == null ? null : String(version.projectId), project_request_id: version.projectRequestId ?? null,
     estimated_total_with_vat: addAmounts(version.servicesTotal, version.referenceVatAmount),
     project_name: version.projectName,
     reference_vat_amount: version.referenceVatAmount,
@@ -163,7 +163,7 @@ export function createQuoteDatabaseMock() {
         return {
           author_first_name: author?.firstName ?? null, author_id: author ? String(author.id) : null, author_last_name: author?.lastName ?? null,
           code: quote.code, created_at: version.createdAt, error_code: doc?.error_code ?? null, file_name: doc?.file_name ?? null,
-          generated_at: doc?.generated_at ?? null, is_current: version.isCurrent, project_id: String(version.projectId), project_name: version.projectName,
+          generated_at: doc?.generated_at ?? null, is_current: version.isCurrent, project_id: version.projectId == null ? null : String(version.projectId), project_request_id: version.projectRequestId ?? null, project_name: version.projectName,
           quote_id: String(quote.id), restore_reason: version.restoreReason ?? null,
           restored_from_version_number: version.restoredFromVersionNumber ?? null, size_bytes: doc?.size_bytes ?? null, status: doc?.status ?? null, stored_at: doc?.stored_at ?? null,
           version_id: String(version.id), version_number: version.versionNumber,
@@ -228,6 +228,23 @@ export function createQuoteDatabaseMock() {
       const client = state.clients.get(Number(params[0]));
       return result(client ? [{ id: String(client.id), is_available: client.isAvailable, name: client.name }] : []);
     }
+    if (text.startsWith("select p.id, p.name, p.status from (")) {
+      const [clientId, search, cursorName, cursorId, limit] = params;
+      const candidates = [
+        ...[...state.projects.values()].filter((p) => p.clientId === Number(clientId) && p.isAvailable),
+        ...state.projectRequests.filter((r) => r.clientId === Number(clientId) && ["pending_verification", "pending_review", "changes_requested"].includes(r.status))
+          .map((r) => ({ id: -r.id, name: r.name, status: "request" })),
+      ];
+      return result(candidates.filter((p) => (!search || p.name.toLowerCase().includes(search.slice(1, -1).toLowerCase()))
+        && (cursorName === null || p.name > cursorName || (p.name === cursorName && p.id > Number(cursorId))))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
+        .slice(0, limit).map((p) => ({ id: String(p.id), name: p.name, status: p.status ?? "pending" })));
+    }
+    if (text.startsWith("select id, project_name as name, client_id,")) {
+      const request = state.projectRequests.find((r) => r.id === Number(params[0]));
+      return result(request ? [{ id: String(request.id), name: request.name, client_id: String(request.clientId),
+        is_available: ["pending_verification", "pending_review", "changes_requested", "converted"].includes(request.status) }] : []);
+    }
     if (text.startsWith("select id, name, client_id, (deleted_at is null) as is_available from public.projects")) {
       const project = state.projects.get(Number(params[0]));
       return result(project ? [{ client_id: String(project.clientId), id: String(project.id), is_available: project.isAvailable, name: project.name }] : []);
@@ -264,7 +281,7 @@ export function createQuoteDatabaseMock() {
       const id = state.nextVersionId++;
       state.versions.push({
         clientId: params[2], clientName: params[3], createdAt: new Date().toISOString(), createdBy: params[9], id, isCurrent: true,
-        notes: params[6], projectId: params[4], projectName: params[5], quoteId: params[0],
+        notes: params[6], projectId: params[4], projectName: params[5], projectRequestId: params[16] ?? null, quoteId: params[0],
         referenceVatAmount: toNumeric(params[12], 2), referenceVatEnabled: params[10], referenceVatRate: params[11] === null ? null : toNumeric(params[11], 2),
         restoreReason: params[14], restoreRequestId: params[15], restoredFromVersionNumber: params[13],
         servicesTotal: toNumeric(params[7], 2), versionNumber: params[1],
