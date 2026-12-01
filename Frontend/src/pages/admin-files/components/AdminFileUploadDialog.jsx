@@ -13,6 +13,9 @@ import { formatStorage } from "../../../utils/fileMetrics.js";
 import { useAdminFileUploadQueue } from "../hooks/useAdminFileUploadQueue.js";
 import { CHANGE_NOTE_MAX_LENGTH, getFormatsLabel, getUploadAccept, getUploadExtension, validateUploadFile } from "../utils/adminFileUpload.js";
 
+// Altura de una tarjeta de archivo pendiente (incluidos borde y padding).
+const UPLOAD_QUEUE_VIEWPORT_HEIGHT = 80;
+
 const COPY = Object.freeze({
   replace: { close: "Cerrar reemplazo de archivo", dismiss: "Cancelar", title: "Reemplazar archivo" },
   upload: { close: "Cerrar nuevo archivo", dismiss: "Cerrar", title: "Nuevo archivo" },
@@ -185,7 +188,7 @@ function AdminFileUploadDialog({ file, mode, onClose, onUploaded, target }) {
               : <AdminFileDestinationPath id={`${formId}-location`} project={target.project} folder={destinationFolder} />}
           </div>
           <FileUploadSection
-            className={replacing ? "w-full shrink-0 [&_[data-file-upload-dropzone]]:pt-[30px]" : "w-full"}
+            className={replacing ? "w-full shrink-0 [&_[data-file-upload-dropzone]]:pt-[30px]" : "w-full shrink-0"}
             // Sin `disabled`: deshabilitaría también el botón que cancela la carga en curso. Lo que se
             // añade durante una carga entra en la misma cola (el reemplazo admite un solo archivo).
             files={cards}
@@ -196,10 +199,12 @@ function AdminFileUploadDialog({ file, mode, onClose, onUploaded, target }) {
             formatsLabel={getFormatsLabel(folder, { compact: replacing })}
             fileInputAccept={getUploadAccept(folder)}
             singleFile={replacing}
-            fitContent={replacing}
+            fitContent
             dropzoneVariant={replacing ? "project" : undefined}
             viewportHeight={null}
-            fileListViewportHeight={replacing ? null : 220}
+            // Una tarjeta conserva su altura natural (también si tiene un error). Con varias,
+            // solo se desplaza la cola; la zona de carga y el pie no crecen con cada archivo.
+            fileListViewportHeight={!replacing && cards.length > 1 ? UPLOAD_QUEUE_VIEWPORT_HEIGHT : null}
             showUploadedFiles={cards.length > 0}
             onFilesSelected={queue.add}
             aria-label={replacing ? "Elegir el archivo de la versión nueva" : "Elegir archivos para subir"}
