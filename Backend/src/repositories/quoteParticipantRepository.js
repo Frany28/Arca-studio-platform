@@ -158,15 +158,23 @@ export async function findQuoteClient(clientId, executor = { query }, lockForSha
 export async function listClientProjectOptions({ clientId, cursor, limit, search }) {
   const result = await query(
     `select p.id, p.name, p.status
-     from public.projects p
-     where p.client_id = $1 and p.deleted_at is null
-       and ($2::text is null or p.name ilike $2 escape '\\')
+     from (
+       select id, name, status::text as status from public.projects
+       where client_id = $1 and deleted_at is null
+       union all
+       select -id, project_name, 'request' from public.project_requests
+       where client_id = $1 and deleted_at is null and converted_project_id is null
+         and status in ('pending_verification', 'pending_review', 'changes_requested')
+         and project_name is not null and btrim(project_name) <> ''
+     ) p
+     where ($2::text is null or p.name ilike $2 escape '\\')
        and ($3::text is null or (p.name, p.id) > ($3::text, $4::bigint))
      order by p.name, p.id
      limit $5`,
     [clientId, search ? toContainsPattern(search) : null, cursor?.[0] ?? null, cursor?.[1] ?? null, limit + 1],
   );
-  return result.rows.map((row) => ({ id: Number(row.id), name: row.name, status: row.status }));
+  return result.rows.map((row) => ({ id: Number(row.id), name: row.name, status: row.status,
+    ...(Number(row.id) < 0 ? { requestId: -Number(row.id) } : {}) }));
 }
 
 /**
@@ -181,6 +189,20 @@ export async function lockQuoteProject(client, projectId) {
   const result = await client.query(
     "select id, name, client_id, (deleted_at is null) as is_available from public.projects where id = $1 for share",
     [projectId],
+  );
+  const row = result.rows[0];
+  return row ? { clientId: Number(row.client_id), id: Number(row.id), isAvailable: row.is_available, name: row.name } : null;
+}
+
+/** Bloquea la solicitud y verifica su propietario y disponibilidad comercial. */
+export async function lockQuoteProjectRequest(client, requestId) {
+  const result = await client.query(
+    `select id, project_name as name, client_id,
+       (deleted_at is null and project_name is not null and btrim(project_name) <> ''
+         and (status in ('pending_verification', 'pending_review', 'changes_requested')
+         or (status = 'converted' and converted_project_id is not null))) as is_available
+     from public.project_requests where id = $1 for share`,
+    [requestId],
   );
   const row = result.rows[0];
   return row ? { clientId: Number(row.client_id), id: Number(row.id), isAvailable: row.is_available, name: row.name } : null;
