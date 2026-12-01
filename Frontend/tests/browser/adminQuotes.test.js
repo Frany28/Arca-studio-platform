@@ -32,7 +32,7 @@ const CLIENTS = [
   { companyName: null, contactUser: null, email: "leonel@example.test", id: 3, name: "Leonel Pérez" },
   { companyName: "Arca", contactUser: null, email: "jane@example.test", id: 4, name: "Jane Smith" },
 ];
-const PROJECTS = { 3: [{ id: 9, name: "Apto. 910", status: "pending" }], 4: [{ id: 10, name: "Casa Jane", status: "pending" }] };
+const PROJECTS = { 3: [{ id: 9, name: "Apto. 910", status: "pending" }, { id: -70, name: "Casa en revisión", requestId: 70, status: "request" }], 4: [{ id: 10, name: "Casa Jane", status: "pending" }] };
 // Clientes creados por altas con `newClient` (ids desde 1000, únicos durante la ejecución).
 const CREATED_CLIENTS = [];
 
@@ -94,7 +94,9 @@ function buildQuote(id, payload, version, createdAt, services = SERVICES, refere
   // Un alta con newProjectName crea el proyecto Draft (como el backend): id ficticio de la prueba.
   const project = payload.newProjectName
     ? { id: 900, name: payload.newProjectName }
-    : PROJECTS[payload.clientId].find((candidate) => candidate.id === payload.projectId);
+    : payload.projectRequestId != null
+      ? { id: null, requestId: payload.projectRequestId, name: PROJECTS[payload.clientId].find((candidate) => candidate.requestId === payload.projectRequestId).name }
+      : PROJECTS[payload.clientId].find((candidate) => candidate.id === payload.projectId);
   return {
     client: { id: client.id, name: client.name },
     code: `COT-${String(id).padStart(3, "0")}`,
@@ -1252,7 +1254,7 @@ test("proyecto tras guardar vacío: la ayuda de la búsqueda sustituye al error 
   assert.equal(await hint.getAttribute("role"), "alert");
 
   await project.click();
-  await hint.getByText("Este cliente no tiene proyectos que coincidan.").waitFor();
+  await hint.getByText("Este cliente no tiene proyectos o solicitudes que coincidan.").waitFor();
   assert.equal(await hint.getAttribute("role"), "status");
   assert.equal(await project.getAttribute("aria-invalid"), "true", "El campo sigue marcado como inválido");
 
@@ -1647,4 +1649,22 @@ test("listado: volver a aplicar el mismo intervalo de fechas no repite la consul
   await page.waitForTimeout(400);
   assert.equal(listRequests(backend).length, afterFirst + 1, "Quitar filtros sigue consultando");
   assert.equal(listRequests(backend).at(-1).search.createdFrom, undefined);
+});
+
+test("alta: el selector incluye solicitudes y envía su identidad sin crear un proyecto", async (context) => {
+  const backend = createBackend();
+  const page = await openQuotes(context, backend, { path: "/servicios-cotizaciones/cotizaciones/nueva" });
+  await page.locator("#quote-client").fill("Leo");
+  await page.getByRole("button", { name: /Leonel Pérez/ }).first().click();
+  await page.locator("#quote-project").click();
+  await page.getByRole("option", { name: /Casa en revisión · Solicitud/ }).click();
+  const picker = page.getByRole("region", { name: "Seleccionar servicios" });
+  await picker.getByRole("checkbox", { name: "Seleccionar Anteproyecto arquitectónico" }).click();
+  await picker.getByRole("button", { name: "Agregar seleccionados" }).click();
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByText("Has creado la cotización exitosamente").waitFor();
+  const post = backend.requests.find((request) => request.method === "POST" && request.path === "/api/admin/quotes");
+  assert.equal(post.body.projectRequestId, 70);
+  assert.equal(post.body.projectId, undefined);
+  assert.equal(post.body.newProjectName, undefined);
 });
