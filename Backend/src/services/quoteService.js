@@ -26,6 +26,7 @@ import {
   listQuoteClientOptions,
   lockQuoteClientCreation,
   lockQuoteProject,
+  lockQuoteProjectRequest,
 } from "../repositories/quoteParticipantRepository.js";
 import {
   countQuotes,
@@ -188,10 +189,12 @@ export async function getClientProjectOptions({ clientId, filters }) {
  * @returns {Promise<{ client: { id: number, name: string }, project: { id: number, name: string }|null }>} Participantes.
  * @throws {ValidationError} Con `fields.clientId` o `fields.projectId` si no son válidos.
  */
-async function resolveQuoteParticipants(client, { clientId, current, newProjectName, projectId }) {
+async function resolveQuoteParticipants(client, { clientId, current, newProjectName, projectId, projectRequestId }) {
   const fields = {};
   const keepsClient = current?.client.id === clientId;
-  const keepsProject = keepsClient && current?.project.id === projectId;
+  const keepsProject = keepsClient && (projectRequestId !== undefined
+    ? current?.project.requestId === projectRequestId
+    : current?.project.id === projectId && current?.project.requestId == null);
 
   const clientRecord = await findQuoteClient(clientId, client, true);
   if (!clientRecord) fields.clientId = "El cliente seleccionado no existe.";
@@ -202,15 +205,19 @@ async function resolveQuoteParticipants(client, { clientId, current, newProjectN
     return { client: { id: clientId, name: clientRecord.name }, project: null };
   }
 
-  const project = await lockQuoteProject(client, projectId);
+  const project = projectRequestId !== undefined
+    ? await lockQuoteProjectRequest(client, projectRequestId)
+    : await lockQuoteProject(client, projectId);
   if (!project) fields.projectId = "El proyecto seleccionado no existe.";
   else if (project.clientId !== clientId) fields.projectId = "El proyecto no pertenece al cliente seleccionado.";
-  else if (!keepsProject && !project.isAvailable) fields.projectId = "El proyecto seleccionado fue eliminado.";
+  else if (!keepsProject && !project.isAvailable) fields.projectId = projectRequestId !== undefined
+    ? "La solicitud seleccionada ya no está disponible para cotizar." : "El proyecto seleccionado fue eliminado.";
 
   if (Object.keys(fields).length) throw new ValidationError(undefined, fields);
   return {
     client: { id: clientId, name: keepsClient ? current.client.name : clientRecord.name },
-    project: { id: projectId, name: keepsProject ? current.project.name : project.name },
+    project: { id: projectRequestId !== undefined ? null : projectId, name: keepsProject ? current.project.name : project.name,
+      ...(projectRequestId !== undefined ? { requestId: projectRequestId } : {}) },
   };
 }
 
@@ -490,6 +497,7 @@ export function toStoredContent(quote) {
     })),
     notes: quote.notes,
     projectId: quote.project.id,
+    projectRequestId: quote.project.requestId,
     referenceVat: { enabled: quote.referenceVat.enabled, rate: quote.referenceVat.rate },
   };
 }
@@ -522,7 +530,7 @@ export async function updateQuote({ payload, quoteId, user }) {
       // Conserva el IVA de la versión guardada: su tasa histórica, o sin IVA si es anterior a la regla.
       const referenceVat = resolveQuoteReferenceVat({ stored: current.referenceVat });
       const { lines, referenceVat: vat, servicesTotal } = await resolveQuoteLines(client, { current, items: payload.items, referenceVat });
-      const next = { clientId: payload.clientId, items: lines, notes: payload.notes, projectId: payload.projectId, referenceVat };
+      const next = { clientId: payload.clientId, items: lines, notes: payload.notes, projectId: payload.projectId, projectRequestId: payload.projectRequestId, referenceVat };
       if (!hasQuoteContentChanged(toStoredContent(current), next)) return { changed: false, quote: current };
 
       await retireCurrentQuoteVersion(client, quoteId);
