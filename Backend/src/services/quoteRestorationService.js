@@ -5,7 +5,7 @@ import { resolveQuoteReferenceVat } from "../domain/quoteReferenceVat.js";
 import { collectRestoreReferenceConflicts, restoredAmountsMatch, toRestoredLines } from "../domain/quoteRestoration.js";
 import { calculateQuoteTotals } from "../domain/quoteTotals.js";
 import { insertAuditLog } from "../repositories/auditLogRepository.js";
-import { findQuoteClient, lockQuoteProject } from "../repositories/quoteParticipantRepository.js";
+import { findQuoteClient, lockQuoteProject, lockQuoteProjectRequest } from "../repositories/quoteParticipantRepository.js";
 import {
   findQuoteById,
   findQuoteRestoreRequest,
@@ -82,7 +82,9 @@ async function requireHistoricalSource(client, current, versionNumber) {
  */
 async function assertSourceReferencesAvailable(client, source, current) {
   const clientRecord = await findQuoteClient(source.client.id, client, true);
-  const projectRecord = await lockQuoteProject(client, source.project.id);
+  const projectRecord = source.project.requestId != null
+    ? await lockQuoteProjectRequest(client, source.project.requestId)
+    : await lockQuoteProject(client, source.project.id);
   const serviceIds = [...new Set(source.items.map((item) => item.service.id))].sort((left, right) => left - right);
   const services = await lockQuotableServices(client, serviceIds);
   const conflicts = collectRestoreReferenceConflicts({ clientRecord, current, projectRecord, services, source });
