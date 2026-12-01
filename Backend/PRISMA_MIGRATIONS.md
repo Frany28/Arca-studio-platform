@@ -332,3 +332,7 @@ backup de PostgreSQL
 ```
 
 El comando de despliegue aplica solamente migraciones pendientes. Si una falla, Prisma la registra y detiene el proceso para evitar continuar con una estructura incompleta.
+
+## 20261201170000_quote_project_requests (pendiente de aplicar)
+
+Permite que una versión de cotización apunte a una solicitud o a un proyecto, nunca a ambos. No cambia registros existentes ni aplica la conversión de solicitudes. Despliegue: respaldo verificado, comprobación de migraciones pendientes, `pnpm db:migrate:deploy` con autorización explícita, luego publicación del backend y frontend coordinados. No revertir eliminando la columna si existen cotizaciones de solicitudes: se perdería su asociación comercial. La migración no se ha aplicado a Supabase.
