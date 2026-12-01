@@ -163,7 +163,8 @@ export function draftFromQuote(quote) {
       unitRate: toEditableDecimal(item.unitRate),
     })),
     notes: quote.notes ?? "",
-    project: { id: quote.project.id, kind: PROJECT_KIND.EXISTING, name: quote.project.name },
+    project: { id: quote.project.requestId != null ? -quote.project.requestId : quote.project.id, kind: PROJECT_KIND.EXISTING, name: quote.project.name,
+      ...(quote.project.requestId != null ? { requestId: quote.project.requestId } : {}) },
   };
 }
 
@@ -210,7 +211,7 @@ function toPayloadDecimal(value, format) {
 export function toQuotePayload(draft) {
   const project = draft.project?.kind === PROJECT_KIND.NEW
     ? { newProjectName: normalizeProjectName(draft.project.name) }
-    : { projectId: draft.project?.id ?? null };
+    : draft.project?.requestId != null ? { projectRequestId: draft.project.requestId } : { projectId: draft.project?.id ?? null };
   const acknowledged = draft.client?.acknowledged ?? NO_ACKNOWLEDGED_MATCHES;
   const client = isNewClient(draft.client)
     ? { newClient: { acknowledgedClientIds: acknowledged.clientIds, acknowledgedUserIds: acknowledged.userIds, name: normalizeClientName(draft.client.name) } }
