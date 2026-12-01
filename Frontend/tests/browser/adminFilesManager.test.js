@@ -1890,7 +1890,7 @@ test("U3 · nuevo archivo: una tarjeta visible y cola desplazable sin ampliar el
   const input = dialog.locator("input[type='file']");
   const scrollbar = dialog.getByRole("scrollbar");
   const first = dialog.getByText("Uno", { exact: true });
-  const height = () => dialog.evaluate((node) => node.getBoundingClientRect().height);
+  const height = () => dialog.evaluate((node) => node.offsetHeight);
 
   await input.setInputFiles(pdfFile("Uno.pdf"));
   await first.waitFor();
@@ -1903,7 +1903,7 @@ test("U3 · nuevo archivo: una tarjeta visible y cola desplazable sin ampliar el
   const layout = await first.evaluate((node) => {
     const card = node.closest("[id]");
     const list = card.parentElement;
-    return { cardHeight: card.getBoundingClientRect().height, height: list.clientHeight, scrollHeight: list.scrollHeight };
+    return { cardHeight: card.offsetHeight, height: list.clientHeight, scrollHeight: list.scrollHeight };
   });
   assert.equal(layout.height, 80);
   assert.ok(layout.cardHeight <= layout.height && layout.scrollHeight > layout.height);
