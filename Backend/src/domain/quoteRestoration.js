@@ -49,12 +49,12 @@ export function collectRestoreReferenceConflicts({ clientRecord, current, projec
     conflicts.push({ id: source.client.id, message: `El cliente «${source.client.name}» está inactivo o fue eliminado.`, name: source.client.name, type: "client" });
   }
 
-  const project = { id: source.project.id, name: source.project.name, type: "project" };
+  const project = { id: source.project.requestId ?? source.project.id, name: source.project.name, type: "project" };
   if (!projectRecord) {
     conflicts.push({ ...project, message: `El proyecto «${source.project.name}» ya no existe.` });
   } else if (projectRecord.clientId !== source.client.id) {
     conflicts.push({ ...project, message: `El proyecto «${source.project.name}» ya no pertenece al cliente de la versión.` });
-  } else if (!projectRecord.isAvailable && !(sameClient && current.project.id === source.project.id)) {
+  } else if (!projectRecord.isAvailable && !(sameClient && current.project.id === source.project.id && current.project.requestId === source.project.requestId)) {
     conflicts.push({ ...project, message: `El proyecto «${source.project.name}» fue eliminado.` });
   }
 
