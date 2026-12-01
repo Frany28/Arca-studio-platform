@@ -378,7 +378,7 @@ Router `src/routes/quotes.js` en `/api/admin/quotes`. Exige sesión y `role.code
  `{referenceVat:{enabled, rate}}`: tasa configurada del IVA referencial (`QUOTE_REFERENCE_VAT_RATE`, porcentaje 0–100 con hasta 2 decimales, normalizada: `"16.00"`). Sin valor: `{enabled:false, rate:null}` («pendiente de configuración»). Valor no válido: 500 `QUOTE_REFERENCE_VAT_MISCONFIGURED` (también en POST/PATCH, sin escribir). |
 | GET | `/clients` | `{clients, nextCursor}`: clientes activos para el selector (`search`, `limit`, `cursor`). |
 | GET | `/clients/matches` | `{matches:[{kind:"client"|"user", id, name, email, companyName, status, exact}]}`: personas con un nombre igual o parecido a `name` (2–150; sin distinguir mayúsculas, acentos ni espacios), exactas primero, máximo 50. `client`: fichas no eliminadas (activas o no); `user`: usuarios con rol cliente sin ficha. Solo lectura. |
-| GET | `/clients/:clientId/projects` | `{projects, nextCursor}`: proyectos del cliente. |
+| GET | `/clients/:clientId/projects` | `{projects, nextCursor}`: proyectos y solicitudes activas del cliente. |
 | POST | `/` | 201 `{message, quote}`: crea la cotización y su versión 1 (y el proyecto draft si se envía `newProjectName`). 200 `{message, quote, replayed:true}` si repite un alta ya registrada con el mismo `submissionId` y contenido. |
 | GET | `/:quoteId` | `{quote}`: versión vigente, conceptos y autoría. 404 `QUOTE_NOT_FOUND`. |
 | PATCH | `/:quoteId` | `{changed, message, quote}`: crea una versión si el contenido cambia; si no, `changed:false`. |
@@ -503,3 +503,7 @@ La auditoría contrastó el código con búsquedas de llamadas HTTP, rutas, cons
 El resultado de las comprobaciones posteriores a la instalación de dependencias con lockfiles congelados está registrado en [DEVELOPMENT_BASELINE.md](DEVELOPMENT_BASELINE.md). Ese baseline sustituye los resultados iniciales afectados por dependencias incompletas.
 
 No se validaron migraciones, conectividad de base de pruebas, integración con cookies reales, proveedor de almacenamiento, correo ni entrega SSE en despliegues. La auditoría es del contrato implementado en el código local, sin garantizar su operación en servicios remotos.
+
+### Cotizaciones de solicitudes de proyecto
+
+El selector incluye solicitudes no eliminadas en verificación, revisión o corrección, con `status:"request"`, `requestId` positivo e `id` negativo reservado a la selección y paginación. POST/PATCH aceptan `projectRequestId` positivo en lugar de `projectId`; solo se acepta una referencia (o `newProjectName` exclusivamente en POST). El servidor verifica el propietario y la disponibilidad dentro de la transacción. Guardar no aprueba la solicitud ni crea un proyecto. La respuesta de una versión vinculada a una solicitud contiene `project:{id:null,name,requestId}`, con el nombre histórico. Las versiones y sus PDF conservan su identidad; al convertirse la solicitud, el administrador de archivos resuelve la carpeta de cotizaciones mediante `converted_project_id`, sin reescribir versiones. Requiere aplicar primero la migración `20261201170000_quote_project_requests`. Los registros anteriores conservan su forma y sus referencias.
