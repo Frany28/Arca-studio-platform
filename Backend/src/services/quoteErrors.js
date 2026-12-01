@@ -24,6 +24,7 @@ const FOREIGN_KEY_FIELDS = Object.freeze({
   fk_quote_items_service_version: "items",
   fk_quote_versions_client: "clientId",
   fk_quote_versions_project: "projectId",
+  fk_quote_versions_project_request: "projectId",
 });
 
 /**
