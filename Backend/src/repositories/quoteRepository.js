@@ -6,7 +6,7 @@ import { toContainsPattern } from "../utils/sqlPatterns.js";
 
 const QUOTE_SUMMARY_COLUMNS = `
   q.id, q.code, q.created_at, q.updated_at,
-  v.version_number, v.client_id, v.client_name, v.project_id, v.project_name, v.services_total, v.currency_code,
+  v.version_number, v.client_id, v.client_name, v.project_id, v.project_name, v.project_request_id, v.services_total, v.currency_code,
   v.reference_vat_enabled, v.reference_vat_rate, v.reference_vat_amount,
   (v.services_total + v.reference_vat_amount)::numeric(14,2) as estimated_total_with_vat`;
 
@@ -85,7 +85,9 @@ function toQuoteSummary(row) {
     currentVersion: Number(row.version_number),
     id: Number(row.id),
     estimatedTotalWithVat: row.estimated_total_with_vat,
-    project: { id: Number(row.project_id), name: row.project_name },
+    project: row.project_request_id != null
+      ? { id: null, name: row.project_name, requestId: Number(row.project_request_id) }
+      : { id: Number(row.project_id), name: row.project_name },
     referenceVat: {
       amount: row.reference_vat_amount,
       enabled: row.reference_vat_enabled,
@@ -400,13 +402,13 @@ export async function insertQuoteVersion(client, version) {
     `insert into public.quote_versions (
        quote_id, version_number, client_id, client_name, project_id, project_name, notes, services_total, currency_code, created_by,
        reference_vat_enabled, reference_vat_rate, reference_vat_amount,
-       restored_from_version_number, restore_reason, restore_request_id
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10, $11, $12::numeric, $13::numeric, $14, $15, $16::uuid)
+       restored_from_version_number, restore_reason, restore_request_id, project_request_id
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10, $11, $12::numeric, $13::numeric, $14, $15, $16::uuid, $17)
      returning id`,
     [version.quoteId, version.versionNumber, version.client.id, version.client.name, version.project.id,
       version.project.name, version.notes, version.servicesTotal, version.currency, version.userId,
       version.referenceVat.enabled, version.referenceVat.rate, version.referenceVat.amount,
-      restoration?.fromVersionNumber ?? null, restoration?.reason ?? null, restoration?.requestId ?? null],
+      restoration?.fromVersionNumber ?? null, restoration?.reason ?? null, restoration?.requestId ?? null, version.project.requestId ?? null],
   );
   return Number(result.rows[0].id);
 }
