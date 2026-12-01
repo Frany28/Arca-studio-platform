@@ -1881,6 +1881,48 @@ test("U3 · «+ Nuevo» sube a la carpeta elegida, valida antes de transferir y 
   await page.getByRole("rowheader", { name: /Certificado techo\.pdf/ }).waitFor();
 });
 
+test("U3 · nuevo archivo: una tarjeta visible y cola desplazable sin ampliar el modal", async (context) => {
+  const backend = createBackend();
+  const page = await openFiles(context, backend, { viewport: { height: 900, width: 1440 } });
+  await selectQuintaFolder(page, ["Documentos", "Garantías"]);
+  await page.getByRole("button", { name: "Nuevo archivo" }).click();
+  const dialog = uploadDialog(page);
+  const input = dialog.locator("input[type='file']");
+  const scrollbar = dialog.getByRole("scrollbar");
+  const first = dialog.getByText("Uno", { exact: true });
+  const height = () => dialog.evaluate((node) => node.offsetHeight);
+
+  await input.setInputFiles(pdfFile("Uno.pdf"));
+  await first.waitFor();
+  const singleHeight = await height();
+  assert.equal(await scrollbar.count(), 0, "una tarjeta no necesita scrollbar");
+
+  await input.setInputFiles([pdfFile("Dos.pdf"), pdfFile("Tres.pdf")]);
+  await dialog.getByText("Tres", { exact: true }).waitFor();
+  await scrollbar.waitFor();
+  const layout = await first.evaluate((node) => {
+    const card = node.closest("[id]");
+    const list = card.parentElement;
+    return { cardHeight: card.offsetHeight, height: list.clientHeight, scrollHeight: list.scrollHeight };
+  });
+  assert.equal(layout.height, 80);
+  assert.ok(layout.cardHeight <= layout.height && layout.scrollHeight > layout.height);
+  assert.ok(Math.abs(await height() - singleHeight) <= 2, "el modal conserva la altura de una tarjeta");
+  assert.equal(await dialog.getByRole("button", { name: "Confirmar" }).isVisible(), true);
+
+  const bar = await scrollbar.boundingBox();
+  await scrollbar.click({ position: { x: bar.width / 2, y: bar.height - 1 } });
+  assert.ok(await first.evaluate((node) => node.closest("[id]").parentElement.scrollTop > 0), "el scrollbar desplaza la cola");
+  await dialog.getByRole("button", { name: "Eliminar archivo Tres.pdf" }).click();
+  await dialog.getByRole("button", { name: "Eliminar archivo Dos.pdf" }).click();
+  await scrollbar.waitFor({ state: "detached" });
+  assert.ok(Math.abs(await height() - singleHeight) <= 2);
+  await dialog.getByRole("button", { name: "Eliminar archivo Uno.pdf" }).click();
+  await first.waitFor({ state: "detached" });
+  assert.ok(await height() < singleHeight, "la lista vacía no reserva espacio");
+  assert.equal(await dialog.getByRole("button", { name: "Confirmar" }).isDisabled(), true);
+});
+
 test("U3 · arrastrar y soltar, nombre repetido sin reintento, fallo temporal con reintento y 403 comprensible", async (context) => {
   const backend = createBackend();
   let attempts = 0;
