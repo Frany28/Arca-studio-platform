@@ -130,10 +130,10 @@ function comparableDecimal(value, format) {
  *   unitRate: string }>} content.items - Conceptos.
  * @returns {string} Huella comparable del contenido.
  */
-function quoteContentFingerprint({ clientId, items, notes, projectId, referenceVat }) {
+function quoteContentFingerprint({ clientId, items, notes, projectId, projectRequestId, referenceVat }) {
   return JSON.stringify([
     Number(clientId),
-    Number(projectId),
+    projectRequestId == null ? Number(projectId) : ["request", Number(projectRequestId)],
     notes ?? null,
     referenceVat?.enabled ? comparableDecimal(referenceVat.rate, QUOTE_DECIMAL_FORMATS.vatRate) : null,
     items.map((item) => [
@@ -173,10 +173,10 @@ export function hasQuoteContentChanged(current, next) {
  * @param {Array<{ serviceId: number, quantity: string, unitRate: string }>} payload.items - Conceptos.
  * @returns {string} Contenido canónico del alta.
  */
-export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId }) {
+export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId, projectRequestId }) {
   return JSON.stringify([
     newClient ? ["newClient", newClient.name] : Number(clientId),
-    projectId ? ["project", Number(projectId)] : ["newProject", newProjectName],
+    projectRequestId != null ? ["request", Number(projectRequestId)] : projectId ? ["project", Number(projectId)] : ["newProject", newProjectName],
     notes ?? null,
     items.map((item) => [
       Number(item.serviceId),
