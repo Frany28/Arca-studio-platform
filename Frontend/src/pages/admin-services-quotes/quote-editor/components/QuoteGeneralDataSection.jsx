@@ -20,7 +20,7 @@ function toClientTag(client) {
  * @returns {{id: number, label: string}} Tag.
  */
 function toProjectTag(project) {
-  return { id: project.id, label: project.name };
+  return { id: project.id, label: project.requestId != null ? `${project.name} · Solicitud` : project.name };
 }
 
 /**
@@ -102,14 +102,14 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
           label="Nombre del proyecto"
           icon={<Edit2 size="20" color="currentColor" />}
           placeholder={client ? "Ej. “Apto. 910”" : "Selecciona primero el cliente"}
-          emptyMessage={newClient ? "Escribe el nombre del proyecto nuevo." : "Este cliente no tiene proyectos que coincidan."}
+          emptyMessage={newClient ? "Escribe el nombre del proyecto nuevo." : "Este cliente no tiene proyectos o solicitudes que coincidan."}
           selected={projectField.selectedProject}
           toTag={toProjectTag}
           withAvatar={false}
           remote={projectField.remote}
           query={projectField.query}
           onQueryChange={projectField.changeQuery}
-          onChange={(project) => onProjectChange(project ? { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name } : null)}
+          onChange={(project) => onProjectChange(project ? { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name, ...(project.requestId != null ? { requestId: project.requestId } : {}) } : null)}
           error={errors.projectId || errors.newProjectName || newProject.error}
           statusHint={newProject.status}
           explicitSelection
