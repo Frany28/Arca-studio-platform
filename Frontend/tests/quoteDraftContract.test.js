@@ -69,3 +69,12 @@ test("proyecto nuevo: el backend exige submissionId y el editor siempre lo enví
   // useQuoteSubmit añade el identificador a toda alta.
   assert.equal(parse(quoteCreateSchema, { body: { ...toQuotePayload(draft), submissionId: randomUUID() } }).issues, undefined);
 });
+
+test("solicitud elegida: el editor conserva la identidad en alta y edición", () => {
+  const draft = { ...BASE_DRAFT, project: { id: -70, kind: PROJECT_KIND.EXISTING, name: "Casa en revisión", requestId: 70 } };
+  const payload = toQuotePayload(draft);
+  assert.equal(payload.projectRequestId, 70);
+  assert.equal(payload.projectId, undefined);
+  assert.equal(parse(quoteCreateSchema, { body: { ...payload, submissionId: randomUUID() } }).issues, undefined);
+  assert.equal(parse(quoteUpdateSchema, { body: { ...payload, expectedVersion: 1 }, params: { quoteId: "5" } }).issues, undefined);
+});
