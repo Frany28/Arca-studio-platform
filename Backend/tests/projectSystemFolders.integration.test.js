@@ -175,6 +175,7 @@ before(async () => {
     values ($1, 'ensayo-local', $2, now(), 1)`, [randomUUID(), MIGRATION]);
   checks.postcheck = await runCheck("postcheck");
   await applyMigration(database.client, QUOTE_RESTORATIONS_MIGRATION);
+  await applyMigration(database.client, "20261201170000_quote_project_requests");
 
   const [unit] = await rows("select id::int from public.measurement_units where code = 'square_meter'");
   Object.assign(process.env, { DATABASE_POOL_MAX: "8", DATABASE_URL: database.databaseUrl, NODE_ENV: "test" });
