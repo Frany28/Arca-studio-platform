@@ -313,7 +313,9 @@ export async function listQuotePdfVersions({ cursor, limit = 10, quoteId }) {
         createdBy: row.author_id === null ? null : { id: Number(row.author_id), name: [row.author_first_name, row.author_last_name].filter(Boolean).join(" ").trim() || "Usuario" },
         isCurrent: Boolean(row.is_current),
         pdf: { ...pdf, fileName: pdf.fileName || `${row.code}-v${row.version_number}.pdf` },
-        project: { id: Number(row.project_id), name: row.project_name },
+        project: row.project_request_id != null
+          ? { id: null, name: row.project_name, requestId: Number(row.project_request_id) }
+          : { id: Number(row.project_id), name: row.project_name },
         // Versión creada por una restauración comercial: origen y motivo; null en guardados normales.
         restoredFrom: toRestoredFrom(row),
         versionId: Number(row.version_id),
