@@ -35,9 +35,9 @@ function describeService(service) {
  * @param {object} options.source - Versión de origen (findQuoteById con número de versión).
  * @param {object} options.current - Versión vigente (findQuoteById).
  * @param {{ isAvailable: boolean }|null} options.clientRecord - Cliente actual del origen o null si no existe.
- * @param {{ clientId: number, isAvailable: boolean }|null} options.projectRecord - Proyecto actual del origen o null.
+ * @param {{ clientId: number, isAvailable: boolean }|null} options.projectRecord - Proyecto o solicitud actual del origen, o null.
  * @param {Map<number, { isActive: boolean }>} options.services - Estado actual de los servicios del origen.
- * @returns {Array<{ type: "client"|"project"|"service", id: number, name: string, message: string }>}
+ * @returns {Array<{ type: "client"|"project"|"project_request"|"service", id: number, name: string, message: string }>}
  *   Conflictos en el orden del documento; vacío si todas las referencias siguen disponibles.
  */
 export function collectRestoreReferenceConflicts({ clientRecord, current, projectRecord, services, source }) {
@@ -49,13 +49,21 @@ export function collectRestoreReferenceConflicts({ clientRecord, current, projec
     conflicts.push({ id: source.client.id, message: `El cliente «${source.client.name}» está inactivo o fue eliminado.`, name: source.client.name, type: "client" });
   }
 
-  const project = { id: source.project.id, name: source.project.name, type: "project" };
+  const isRequest = source.project.kind === "request";
+  const currentKind = current.project.kind ?? "project";
+  const project = { id: source.project.id, name: source.project.name, type: isRequest ? "project_request" : "project" };
+  const entity = isRequest ? "La solicitud" : "El proyecto";
   if (!projectRecord) {
-    conflicts.push({ ...project, message: `El proyecto «${source.project.name}» ya no existe.` });
+    conflicts.push({ ...project, message: `${entity} «${source.project.name}» ya no existe.` });
   } else if (projectRecord.clientId !== source.client.id) {
-    conflicts.push({ ...project, message: `El proyecto «${source.project.name}» ya no pertenece al cliente de la versión.` });
-  } else if (!projectRecord.isAvailable && !(sameClient && current.project.id === source.project.id)) {
-    conflicts.push({ ...project, message: `El proyecto «${source.project.name}» fue eliminado.` });
+    conflicts.push({ ...project, message: `${entity} «${source.project.name}» ya no pertenece al cliente de la versión.` });
+  } else if (!projectRecord.isAvailable && !(sameClient && current.project.id === source.project.id && currentKind === (source.project.kind ?? "project"))) {
+    conflicts.push({
+      ...project,
+      message: isRequest
+        ? `La solicitud «${source.project.name}» ya no está en verificación o revisión.`
+        : `El proyecto «${source.project.name}» fue eliminado.`,
+    });
   }
 
   const currentServiceIds = new Set(current.items.map((item) => item.service.id));

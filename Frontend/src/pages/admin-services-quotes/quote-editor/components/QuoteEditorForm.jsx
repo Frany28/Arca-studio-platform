@@ -84,6 +84,7 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
    */
   function changeProject(project) {
     submission.clearFieldError("projectId");
+    submission.clearFieldError("projectRequestId");
     submission.clearFieldError("newProjectName");
     actions.setProject(project);
   }

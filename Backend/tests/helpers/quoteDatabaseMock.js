@@ -49,7 +49,7 @@ function createInitialState() {
     nextQuoteId: 1,
     nextVersionId: 1,
     projects: new Map([
-      [9, { clientId: 3, id: 9, isAvailable: true, name: "Apto. 910" }],
+      [9, { clientId: 3, id: 9, isAvailable: true, name: "Apto. 910", status: "in_process" }],
       [10, { clientId: 4, id: 10, isAvailable: true, name: "Casa de otro cliente" }],
       [11, { clientId: 3, id: 11, isAvailable: false, name: "Proyecto eliminado" }],
     ]),
@@ -110,7 +110,8 @@ function quoteRow(state, quote, versionNumber) {
     editor_last_name: editor.lastName,
     id: String(quote.id),
     notes: version.notes,
-    project_id: String(version.projectId),
+    project_id: version.projectId == null ? null : String(version.projectId),
+    project_request_id: version.projectRequestId == null ? null : String(version.projectRequestId),
     estimated_total_with_vat: addAmounts(version.servicesTotal, version.referenceVatAmount),
     project_name: version.projectName,
     reference_vat_amount: version.referenceVatAmount,
@@ -163,7 +164,10 @@ export function createQuoteDatabaseMock() {
         return {
           author_first_name: author?.firstName ?? null, author_id: author ? String(author.id) : null, author_last_name: author?.lastName ?? null,
           code: quote.code, created_at: version.createdAt, error_code: doc?.error_code ?? null, file_name: doc?.file_name ?? null,
-          generated_at: doc?.generated_at ?? null, is_current: version.isCurrent, project_id: String(version.projectId), project_name: version.projectName,
+          generated_at: doc?.generated_at ?? null, is_current: version.isCurrent,
+          project_id: version.projectId == null ? null : String(version.projectId),
+          project_name: version.projectName,
+          project_request_id: version.projectRequestId == null ? null : String(version.projectRequestId),
           quote_id: String(quote.id), restore_reason: version.restoreReason ?? null,
           restored_from_version_number: version.restoredFromVersionNumber ?? null, size_bytes: doc?.size_bytes ?? null, status: doc?.status ?? null, stored_at: doc?.stored_at ?? null,
           version_id: String(version.id), version_number: version.versionNumber,
@@ -228,9 +232,34 @@ export function createQuoteDatabaseMock() {
       const client = state.clients.get(Number(params[0]));
       return result(client ? [{ id: String(client.id), is_available: client.isAvailable, name: client.name }] : []);
     }
+    if (text.startsWith("select target.id, target.kind, target.name, target.status from (")) {
+      const clientId = Number(params[0]);
+      const search = params[1] ? String(params[1]).replaceAll("%", "").toLowerCase() : "";
+      const options = [
+        ...[...state.projects.values()]
+          .filter((project) => project.clientId === clientId && project.isAvailable)
+          .map((project) => ({ id: String(project.id), kind: "project", name: project.name, status: project.status ?? "pending" })),
+        ...state.projectRequests
+          .filter((request) => request.clientId === clientId && ["pending_verification", "pending_review"].includes(request.status))
+          .map((request) => ({ id: String(request.id), kind: "request", name: request.name, status: request.status })),
+      ].filter((option) => option.name.toLowerCase().includes(search))
+        .sort((left, right) => left.name.localeCompare(right.name) || left.kind.localeCompare(right.kind) || Number(left.id) - Number(right.id))
+        .slice(0, Number(params[5]));
+      return result(options);
+    }
     if (text.startsWith("select id, name, client_id, (deleted_at is null) as is_available from public.projects")) {
       const project = state.projects.get(Number(params[0]));
       return result(project ? [{ client_id: String(project.clientId), id: String(project.id), is_available: project.isAvailable, name: project.name }] : []);
+    }
+    if (text.startsWith("select id, project_name as name, client_id, status::text,")) {
+      const request = state.projectRequests.find((candidate) => candidate.id === Number(params[0]));
+      return result(request ? [{
+        client_id: String(request.clientId),
+        id: String(request.id),
+        is_available: ["pending_verification", "pending_review"].includes(request.status),
+        name: request.name,
+        status: request.status,
+      }] : []);
     }
     if (text.startsWith("select id from public.services where id = any")) {
       return result(params[0].filter((id) => state.services.has(Number(id))).map((id) => ({ id: String(id) })));
@@ -263,11 +292,11 @@ export function createQuoteDatabaseMock() {
     if (text.startsWith("insert into public.quote_versions")) {
       const id = state.nextVersionId++;
       state.versions.push({
-        clientId: params[2], clientName: params[3], createdAt: new Date().toISOString(), createdBy: params[9], id, isCurrent: true,
-        notes: params[6], projectId: params[4], projectName: params[5], quoteId: params[0],
-        referenceVatAmount: toNumeric(params[12], 2), referenceVatEnabled: params[10], referenceVatRate: params[11] === null ? null : toNumeric(params[11], 2),
-        restoreReason: params[14], restoreRequestId: params[15], restoredFromVersionNumber: params[13],
-        servicesTotal: toNumeric(params[7], 2), versionNumber: params[1],
+        clientId: params[2], clientName: params[3], createdAt: new Date().toISOString(), createdBy: params[10], id, isCurrent: true,
+        notes: params[7], projectId: params[4], projectName: params[6], projectRequestId: params[5], quoteId: params[0],
+        referenceVatAmount: toNumeric(params[13], 2), referenceVatEnabled: params[11], referenceVatRate: params[12] === null ? null : toNumeric(params[12], 2),
+        restoreReason: params[15], restoreRequestId: params[16], restoredFromVersionNumber: params[14],
+        servicesTotal: toNumeric(params[8], 2), versionNumber: params[1],
       });
       return result([{ id: String(id) }]);
     }

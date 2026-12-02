@@ -24,10 +24,10 @@ const VISIBLE_SUGGESTIONS = 6;
  * @param {string} props.id - Id del campo nativo.
  * @param {string} props.label - Etiqueta visible.
  * @param {import("react").ReactNode} props.icon - Icono de la izquierda (Figma: profile / edit-2).
- * @param {{id: number, label: string, avatarSrc?: string}|null} props.selected - Opción elegida.
+ * @param {{id: number|string, label: string, avatarSrc?: string}|null} props.selected - Opción elegida.
  * @param {(option: Object|null) => void} props.onChange - Elige una opción o la retira (null).
  * @param {{options: Array<Object>, loading: boolean, error: string, retry: () => void}} props.remote - Opciones remotas.
- * @param {(option: Object) => {id: number, label: string, avatarSrc?: string}} props.toTag - Convierte una opción en Tag.
+ * @param {(option: Object) => {id: number|string, label: string, avatarSrc?: string}} props.toTag - Convierte una opción en Tag.
  * @param {string} props.query - Texto de búsqueda (controlado por el padre, que consulta la API).
  * @param {(query: string) => void} props.onQueryChange - Cambia la búsqueda.
  * @param {boolean} props.withAvatar - Muestra avatar en el Tag (cliente) o no (proyecto).
@@ -94,7 +94,7 @@ function QuoteEntityTagField({
   /**
    * Elige una sugerencia por su id; ignora textos libres que no correspondan a una opción.
    *
-   * @param {{id: number}} tag - Sugerencia elegida.
+   * @param {{id: number|string}} tag - Sugerencia elegida.
    * @returns {void}
    */
   function selectOption(tag) {

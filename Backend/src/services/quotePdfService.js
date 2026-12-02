@@ -5,6 +5,7 @@ import { AppError, NotFoundError, ValidationError } from "../errors/appError.js"
 import { buildQuotePdfReservation, QUOTE_PDF_LAYOUTS, QUOTE_PDF_MAX_BYTES, toQuotePdfStatus } from "../domain/quotePdfDocument.js";
 import { findQuoteById, toRestoredFrom } from "../repositories/quoteRepository.js";
 import { decodeCursor, encodeCursor } from "../utils/pagination.js";
+import { QUOTE_PROJECT_KIND } from "../domain/quote.js";
 import * as documents from "../repositories/quotePdfRepository.js";
 import { objectStorage } from "./objectStorage.js";
 import { loadQuotePdfAssets } from "./quotePdfAssets.js";
@@ -313,7 +314,9 @@ export async function listQuotePdfVersions({ cursor, limit = 10, quoteId }) {
         createdBy: row.author_id === null ? null : { id: Number(row.author_id), name: [row.author_first_name, row.author_last_name].filter(Boolean).join(" ").trim() || "Usuario" },
         isCurrent: Boolean(row.is_current),
         pdf: { ...pdf, fileName: pdf.fileName || `${row.code}-v${row.version_number}.pdf` },
-        project: { id: Number(row.project_id), name: row.project_name },
+        project: row.project_request_id == null
+          ? { id: Number(row.project_id), name: row.project_name }
+          : { id: Number(row.project_request_id), kind: QUOTE_PROJECT_KIND.REQUEST, name: row.project_name },
         // Versión creada por una restauración comercial: origen y motivo; null en guardados normales.
         restoredFrom: toRestoredFrom(row),
         versionId: Number(row.version_id),

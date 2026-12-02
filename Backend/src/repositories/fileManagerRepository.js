@@ -124,10 +124,12 @@ export async function readFileManagerMetrics({ folderId = null, projectId = null
       scoped_quotes as (
         select quote_version.quote_id
         from public.quote_versions quote_version
-        inner join public.projects project on project.id = quote_version.project_id and project.deleted_at is null
-        left join lateral ${quoteFolderSql("quote_version.project_id", "$3")} quote_folder on true
+        left join public.project_requests request on request.id = quote_version.project_request_id
+        inner join public.projects project on project.id = coalesce(quote_version.project_id, request.converted_project_id)
+          and project.deleted_at is null
+        left join lateral ${quoteFolderSql("project.id", "$3")} quote_folder on true
         where quote_version.is_current
-          and ($1::bigint is null or quote_version.project_id = $1::bigint)
+          and ($1::bigint is null or project.id = $1::bigint)
           and ($2::bigint is null or quote_folder.id in (select id from scope_folders))
       ),
       quote_objects as (
@@ -165,7 +167,10 @@ export async function listFileManagerProjects({ cursor, limit, search = null }) 
     `
       select project.id, project.name, project.status, client.name as client_name, lower(project.name) as sort_name,
         ((select count(*) from public.files file where file.project_id = project.id and ${ACTIVE_FILE_SQL})
-          + (select count(*) from public.quote_versions quote_version where quote_version.project_id = project.id and quote_version.is_current))::bigint as file_count
+          + (select count(*) from public.quote_versions quote_version
+             left join public.project_requests request on request.id = quote_version.project_request_id
+             where coalesce(quote_version.project_id, request.converted_project_id) = project.id
+               and quote_version.is_current))::bigint as file_count
       from public.projects project
       inner join public.clients client on client.id = project.client_id
       where project.deleted_at is null
@@ -196,7 +201,9 @@ export async function listFoldersOfProjects(projectIds) {
         coalesce(catalog.name, folder.name) as name,
         ((select count(*) from public.files file where file.folder_id = folder.id and ${ACTIVE_FILE_SQL})
           + (select count(*) from public.quote_versions quote_version
-             where quote_version.project_id = folder.project_id and quote_version.is_current
+             left join public.project_requests request on request.id = quote_version.project_request_id
+             where coalesce(quote_version.project_id, request.converted_project_id) = folder.project_id
+               and quote_version.is_current
                and folder.id = (select quote_folder.id from ${quoteFolderSql("folder.project_id", "$4")} quote_folder)))::bigint as file_count
       from public.project_folders folder
       left join unnest($2::text[], $3::text[]) as catalog(key, name) on catalog.key = folder.system_key
@@ -276,8 +283,8 @@ export async function listFolderAncestors(folderIds) {
  * ordenación, el origen y el id de la fila como desempate.
  *
  * En Aprobados se incluyen, además, los PDF de cotizaciones (`source = 'quote'`): uno por cotización,
- * el de su versión comercial vigente, en «Documentos › Cotizaciones» del proyecto de esa versión (o en
- * «Documentos» si el proyecto aún no se sincronizó con el catálogo ampliado). No se
+ * el de su versión comercial vigente, en «Documentos › Cotizaciones» del proyecto de esa versión o
+ * del proyecto al que se convirtió su solicitud (o en «Documentos» si aún no se sincronizó con el catálogo). No se
  * copian a `files`: se leen de `quote_versions` y `quote_pdf_documents`, con su estado (`pending`,
  * `available` o `error`; sin fila, la versión es anterior a la persistencia y se recupera al abrirla).
  * Las cotizaciones no pasan por revisión, por eso no aparecen en Pendientes ni Rechazados.
@@ -368,9 +375,11 @@ export async function listFileManagerItems({
           quote.id as quote_id, quote.code as quote_code, coalesce(doc.status::text, 'pending') as pdf_status, doc.error_code as pdf_error_code
         from public.quote_versions quote_version
         inner join public.quotes quote on quote.id = quote_version.quote_id
-        inner join public.projects project on project.id = quote_version.project_id and project.deleted_at is null
+        left join public.project_requests request on request.id = quote_version.project_request_id
+        inner join public.projects project on project.id = coalesce(quote_version.project_id, request.converted_project_id)
+          and project.deleted_at is null
         left join public.quote_pdf_documents doc on doc.quote_version_id = quote_version.id
-        left join lateral ${quoteFolderSql("quote_version.project_id", "$11")} quote_folder on true
+        left join lateral ${quoteFolderSql("project.id", "$11")} quote_folder on true
         left join unnest($9::text[], $10::text[]) as quote_catalog(key, name) on quote_catalog.key = quote_folder.system_key
         left join public.users author on author.id = quote_version.created_by
         where $12::boolean and quote_version.is_current

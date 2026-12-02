@@ -96,7 +96,7 @@ function createDatabase({ failProject = null } = {}) {
           return folder ? [{ project_id: String(file.projectId), system_key: folder.systemKey, title: file.title }] : [];
         }));
       }
-      if (text.startsWith("select quote_version.project_id, count(*)::int as quotes")) {
+      if (text.startsWith("select project.id as project_id, count(*)::int as quotes")) {
         const counts = new Map();
         for (const quote of state.quotes) counts.set(quote.projectId, (counts.get(quote.projectId) || 0) + 1);
         return result([...counts].map(([projectId, quotes]) => ({ project_id: String(projectId), quotes })));

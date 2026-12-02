@@ -39,7 +39,6 @@ const quoteContent = {
     .min(1, "Añade al menos un servicio a la cotización.")
     .max(QUOTE_MAX_ITEMS, `Una cotización admite como máximo ${QUOTE_MAX_ITEMS} servicios.`),
   notes: quoteNotes,
-  projectId: bodyId,
 };
 
 // Nombre de un proyecto nuevo: se normaliza (espacios) y se valida con las reglas del dominio.
@@ -71,7 +70,8 @@ const newClient = z.object({
  * guardar). Un cliente nuevo todavía no tiene proyectos, así que requiere `newProjectName`, y
  * `submissionId` para que un reintento nunca cree otra cuenta. Solo aplica al alta.
  *
- * @param {{ clientId?: number, newClient?: object, projectId?: number, submissionId?: string }} body - Cuerpo del alta.
+ * @param {{ clientId?: number, newClient?: object, projectId?: number, projectRequestId?: number,
+ *   submissionId?: string }} body - Cuerpo del alta.
  * @param {import("zod").RefinementCtx} context - Contexto de Zod para registrar el error.
  * @returns {void}
  */
@@ -82,7 +82,7 @@ function assertSingleClientSelection(body, context) {
     context.addIssue({ code: "custom", message: "Elige un cliente existente o escribe uno nuevo, no ambos.", path: ["newClient", "name"] });
   } else if (!hasClient && !hasNewClient) {
     context.addIssue({ code: "custom", message: "Selecciona el cliente o escribe el nombre de uno nuevo.", path: ["clientId"] });
-  } else if (hasNewClient && body.projectId !== undefined) {
+  } else if (hasNewClient && (body.projectId !== undefined || body.projectRequestId !== undefined)) {
     context.addIssue({ code: "custom", message: "Un cliente nuevo no tiene proyectos: escribe el nombre del proyecto.", path: ["projectId"] });
   } else if (hasNewClient && body.submissionId === undefined) {
     context.addIssue({ code: "custom", message: "Un cliente nuevo requiere el identificador de envío.", path: ["submissionId"] });
@@ -90,20 +90,23 @@ function assertSingleClientSelection(body, context) {
 }
 
 /**
- * Exige exactamente uno de `projectId` (proyecto existente) o `newProjectName` (proyecto draft
- * que se crea al guardar), y `submissionId` cuando se crea un proyecto: así un reintento nunca
- * crea otro alta. Con `projectId` sigue siendo opcional (frontend anterior). Solo aplica al alta.
+ * Exige exactamente uno de `projectId` (proyecto existente), `projectRequestId` (solicitud abierta)
+ * o `newProjectName` (proyecto draft que se crea al guardar), y `submissionId` cuando se crea un
+ * proyecto. Con una referencia existente sigue siendo opcional (frontend anterior). Solo aplica al alta.
  *
- * @param {{ projectId?: number, newProjectName?: string, submissionId?: string }} body - Cuerpo del alta.
+ * @param {{ projectId?: number, projectRequestId?: number, newProjectName?: string,
+ *   submissionId?: string }} body - Cuerpo del alta.
  * @param {import("zod").RefinementCtx} context - Contexto de Zod para registrar el error.
  * @returns {void}
  */
 function assertSingleProjectSelection(body, context) {
   const hasProject = body.projectId !== undefined;
+  const hasProjectRequest = body.projectRequestId !== undefined;
   const hasNewProject = body.newProjectName !== undefined;
-  if (hasProject && hasNewProject) {
-    context.addIssue({ code: "custom", message: "Elige un proyecto existente o escribe uno nuevo, no ambos.", path: ["newProjectName"] });
-  } else if (!hasProject && !hasNewProject) {
+  const selections = Number(hasProject) + Number(hasProjectRequest) + Number(hasNewProject);
+  if (selections > 1) {
+    context.addIssue({ code: "custom", message: "Elige un proyecto, una solicitud o escribe uno nuevo; solo una opción.", path: ["newProjectName"] });
+  } else if (selections === 0) {
     context.addIssue({ code: "custom", message: "Selecciona el proyecto o escribe el nombre de uno nuevo.", path: ["projectId"] });
   } else if (hasNewProject && body.submissionId === undefined) {
     context.addIssue({ code: "custom", message: "Un proyecto nuevo requiere el identificador de envío.", path: ["submissionId"] });
@@ -185,6 +188,7 @@ export const quoteCreateSchema = z.object({
     newClient: newClient.optional(),
     newProjectName: newProjectName.optional(),
     projectId: bodyId.optional(),
+    projectRequestId: bodyId.optional(),
     submissionId: z.uuid({ error: "Identificador de envío inválido." }).optional(),
   }).strict().superRefine((body, context) => {
     assertSingleProjectSelection(body, context);
@@ -217,31 +221,50 @@ export const quoteUpdateSchema = z.object({
   body: z.object({
     ...quoteContent,
     expectedVersion: z.number({ error: "Indica la versión vigente que estás editando." }).int().min(1),
-  }).strict(),
+    projectId: bodyId.optional(),
+    projectRequestId: bodyId.optional(),
+  }).strict().superRefine((body, context) => {
+    const selected = Number(body.projectId !== undefined) + Number(body.projectRequestId !== undefined);
+    if (selected !== 1) {
+      context.addIssue({ code: "custom", message: "Selecciona un proyecto o una solicitud.", path: ["projectId"] });
+    }
+  }),
 });
 
 /**
- * Comprueba que un cursor de opciones (clientes o proyectos) contenga el nombre y el id del
- * último registro de la página anterior.
+ * Comprueba que un cursor de opciones tenga la forma exacta de su selector. Clientes usan
+ * `[nombre, id]`; destinos de cotización usan `[nombre, tipo, id]` para separar ids coincidentes.
  *
  * @param {string|undefined} value - Cursor opaco recibido.
+ * @param {"client"|"target"} type - Selector al que pertenece el cursor.
  * @returns {boolean} true si está ausente o es válido.
  */
-function isValidNameCursor(value) {
+function isValidNameCursor(value, type) {
   if (!value) return true;
-  const decoded = decodeCursor(value);
-  return Boolean(decoded && typeof decoded[0] === "string" && /^\d+$/.test(String(decoded[1])));
+  const decoded = decodeCursor(value, type === "client" ? 2 : 3);
+  const clientCursor = decoded?.length === 2 && /^\d+$/.test(String(decoded[1]));
+  const targetCursor = decoded?.length === 3
+    && ["project", "request"].includes(decoded[1])
+    && /^\d+$/.test(String(decoded[2]));
+  return Boolean(decoded && typeof decoded[0] === "string" && (type === "client" ? clientCursor : targetCursor));
 }
 
-const optionsQuery = z.object({
-  cursor: z.string().optional().refine(isValidNameCursor, "Cursor inválido."),
+const optionsQueryFields = {
   limit: pageLimit,
   search: searchText,
-}).passthrough();
+};
 
-export const quoteClientOptionsSchema = z.object({ query: optionsQuery });
+export const quoteClientOptionsSchema = z.object({
+  query: z.object({
+    ...optionsQueryFields,
+    cursor: z.string().optional().refine((value) => isValidNameCursor(value, "client"), "Cursor inválido."),
+  }).passthrough(),
+});
 
 export const quoteProjectOptionsSchema = z.object({
   params: z.object({ clientId: positiveId }),
-  query: optionsQuery,
+  query: z.object({
+    ...optionsQueryFields,
+    cursor: z.string().optional().refine((value) => isValidNameCursor(value, "target"), "Cursor inválido."),
+  }).passthrough(),
 });

@@ -1,12 +1,12 @@
 import { preciseCursorTimestampSql } from "../utils/pagination.js";
 import { query } from "../config/db.js";
-import { QUOTE_SORT_DIRECTIONS, QUOTE_SORT_FIELDS } from "../domain/quote.js";
+import { QUOTE_PROJECT_KIND, QUOTE_SORT_DIRECTIONS, QUOTE_SORT_FIELDS } from "../domain/quote.js";
 import { formatUnitOptionLabel } from "../domain/serviceUnitOptions.js";
 import { toContainsPattern } from "../utils/sqlPatterns.js";
 
 const QUOTE_SUMMARY_COLUMNS = `
   q.id, q.code, q.created_at, q.updated_at,
-  v.version_number, v.client_id, v.client_name, v.project_id, v.project_name, v.services_total, v.currency_code,
+  v.version_number, v.client_id, v.client_name, v.project_id, v.project_request_id, v.project_name, v.services_total, v.currency_code,
   v.reference_vat_enabled, v.reference_vat_rate, v.reference_vat_amount,
   (v.services_total + v.reference_vat_amount)::numeric(14,2) as estimated_total_with_vat`;
 
@@ -85,7 +85,9 @@ function toQuoteSummary(row) {
     currentVersion: Number(row.version_number),
     id: Number(row.id),
     estimatedTotalWithVat: row.estimated_total_with_vat,
-    project: { id: Number(row.project_id), name: row.project_name },
+    project: row.project_request_id == null
+      ? { id: Number(row.project_id), name: row.project_name }
+      : { id: Number(row.project_request_id), kind: QUOTE_PROJECT_KIND.REQUEST, name: row.project_name, status: "request" },
     referenceVat: {
       amount: row.reference_vat_amount,
       enabled: row.reference_vat_enabled,
@@ -383,7 +385,7 @@ export async function retireCurrentQuoteVersion(client, quoteId) {
  * @param {number} version.quoteId - Cotización.
  * @param {number} version.versionNumber - Número de la versión.
  * @param {{ id: number, name: string }} version.client - Cliente y su nombre copiado.
- * @param {{ id: number, name: string }} version.project - Proyecto y su nombre copiado.
+ * @param {{ id: number, kind?: "project"|"request", name: string }} version.project - Proyecto o solicitud y su nombre copiado.
  * @param {string|null} version.notes - Observaciones.
  * @param {string} version.servicesTotal - Total calculado por el motor.
  * @param {{ enabled: boolean, rate: string|null, amount: string }} version.referenceVat - IVA
@@ -396,14 +398,16 @@ export async function retireCurrentQuoteVersion(client, quoteId) {
  */
 export async function insertQuoteVersion(client, version) {
   const restoration = version.restoration ?? null;
+  const isRequest = version.project.kind === QUOTE_PROJECT_KIND.REQUEST;
   const result = await client.query(
     `insert into public.quote_versions (
-       quote_id, version_number, client_id, client_name, project_id, project_name, notes, services_total, currency_code, created_by,
+       quote_id, version_number, client_id, client_name, project_id, project_request_id, project_name, notes, services_total, currency_code, created_by,
        reference_vat_enabled, reference_vat_rate, reference_vat_amount,
        restored_from_version_number, restore_reason, restore_request_id
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10, $11, $12::numeric, $13::numeric, $14, $15, $16::uuid)
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9::numeric, $10, $11, $12, $13::numeric, $14::numeric, $15, $16, $17::uuid)
      returning id`,
-    [version.quoteId, version.versionNumber, version.client.id, version.client.name, version.project.id,
+    [version.quoteId, version.versionNumber, version.client.id, version.client.name,
+      isRequest ? null : version.project.id, isRequest ? version.project.id : null,
       version.project.name, version.notes, version.servicesTotal, version.currency, version.userId,
       version.referenceVat.enabled, version.referenceVat.rate, version.referenceVat.amount,
       restoration?.fromVersionNumber ?? null, restoration?.reason ?? null, restoration?.requestId ?? null],

@@ -32,7 +32,13 @@ const CLIENTS = [
   { companyName: null, contactUser: null, email: "leonel@example.test", id: 3, name: "Leonel Pérez" },
   { companyName: "Arca", contactUser: null, email: "jane@example.test", id: 4, name: "Jane Smith" },
 ];
-const PROJECTS = { 3: [{ id: 9, name: "Apto. 910", status: "pending" }], 4: [{ id: 10, name: "Casa Jane", status: "pending" }] };
+const PROJECTS = {
+  3: [
+    { id: 9, kind: "project", name: "Apto. 910", status: "in_process" },
+    { id: 70, kind: "request", name: "Casa en revisión", status: "pending_review" },
+  ],
+  4: [{ id: 10, kind: "project", name: "Casa Jane", status: "pending" }],
+};
 // Clientes creados por altas con `newClient` (ids desde 1000, únicos durante la ejecución).
 const CREATED_CLIENTS = [];
 
@@ -92,9 +98,13 @@ function buildQuote(id, payload, version, createdAt, services = SERVICES, refere
   const totals = calculateQuoteTotals({ items: payload.items, referenceVat });
   const client = [...CLIENTS, ...CREATED_CLIENTS].find((candidate) => candidate.id === payload.clientId);
   // Un alta con newProjectName crea el proyecto Draft (como el backend): id ficticio de la prueba.
+  const selectedProject = PROJECTS[payload.clientId]?.find((candidate) => candidate.id === (payload.projectRequestId ?? payload.projectId)
+    && candidate.kind === (payload.projectRequestId ? "request" : "project"));
   const project = payload.newProjectName
     ? { id: 900, name: payload.newProjectName }
-    : PROJECTS[payload.clientId].find((candidate) => candidate.id === payload.projectId);
+    : selectedProject.kind === "request"
+      ? { id: selectedProject.id, kind: "request", name: selectedProject.name, status: "request" }
+      : { id: selectedProject.id, name: selectedProject.name };
   return {
     client: { id: client.id, name: client.name },
     code: `COT-${String(id).padStart(3, "0")}`,
@@ -118,7 +128,7 @@ function buildQuote(id, payload, version, createdAt, services = SERVICES, refere
     }),
     notes: payload.notes ?? null,
     pdf: { status: "available", fileName: `COT-${String(id).padStart(3, "0")}-v${version}.pdf` },
-    project: { id: project.id, name: project.name },
+    project,
     estimatedTotalWithVat: totals.estimatedTotalWithVat,
     referenceVat: { ...totals.referenceVat, rate: referenceVat.enabled ? totals.referenceVat.rate : null },
     servicesTotal: totals.servicesTotal,
@@ -1137,6 +1147,27 @@ function createdBodies(backend) {
       return body;
     });
 }
+
+test("proyectos disponibles: muestra solicitudes y proyectos en proceso, y guarda la solicitud elegida", async (context) => {
+  const backend = createBackend();
+  const page = await openQuotes(context, backend, { path: "/servicios-cotizaciones/cotizaciones/nueva" });
+  await page.locator("#quote-client").fill("Leo");
+  await page.getByRole("button", { name: /Leonel Pérez/ }).first().click();
+  await page.locator("#quote-project").click();
+  await page.getByRole("option", { name: "Apto. 910 · En proceso" }).waitFor();
+  await page.getByRole("option", { name: "Casa en revisión · Solicitud" }).click();
+  await page.getByRole("button", { name: "Quitar Casa en revisión · Solicitud" }).waitFor();
+  await addFirstService(page);
+  await page.getByRole("button", { name: "Guardar" }).click();
+  await page.getByText("Has creado la cotización exitosamente").waitFor();
+  assert.deepEqual(createdBodies(backend).at(-1), {
+    clientId: 3,
+    items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
+    notes: null,
+    projectRequestId: 70,
+  });
+  assert.deepEqual(backend.quotes.at(-1).project, { id: 70, kind: "request", name: "Casa en revisión", status: "request" });
+});
 
 test("cliente nuevo: el nombre escrito se guarda con su proyecto Draft; las coincidencias piden confirmación", async (context) => {
   const backend = createBackend();

@@ -5,6 +5,7 @@ import { calculateQuotePreview } from "../src/pages/admin-services-quotes/quote-
 import {
   EMPTY_QUOTE_DRAFT,
   PROJECT_KIND,
+  PROJECT_SOURCE,
   addServicesToLines,
   createLineFromService,
   draftFromQuote,
@@ -129,6 +130,22 @@ test("proyecto nuevo: el payload lleva el nombre normalizado en lugar de project
   const existing = { ...draft, project: { id: 9, kind: PROJECT_KIND.EXISTING, name: "Apto. 910" } };
   assert.deepEqual(Object.keys(toQuotePayload(existing)).sort(), ["clientId", "items", "notes", "projectId"]);
   assert.equal(draftFromQuote({ client: { id: 3, name: "L" }, items: [], notes: null, project: { id: 9, name: "Apto. 910" } }).project.kind, PROJECT_KIND.EXISTING);
+});
+
+test("solicitud existente: el payload conserva su tipo y no la confunde con un projectId igual", () => {
+  const draft = {
+    client: { id: 3, name: "Leonel" },
+    lines: [createLineFromService(SERVICE)],
+    notes: "",
+    project: { id: 9, kind: PROJECT_KIND.EXISTING, name: "Casa en revisión", source: PROJECT_SOURCE.REQUEST, status: "request" },
+  };
+  assert.deepEqual(toQuotePayload(draft), {
+    clientId: 3,
+    items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
+    notes: null,
+    projectRequestId: 9,
+  });
+  assert.equal(draftFromQuote({ client: draft.client, items: [], notes: null, project: { id: 9, kind: "request", name: "Casa en revisión" } }).project.source, PROJECT_SOURCE.REQUEST);
 });
 
 test("proyecto nuevo: longitud de las solicitudes y coincidencia exacta con un proyecto del cliente", () => {

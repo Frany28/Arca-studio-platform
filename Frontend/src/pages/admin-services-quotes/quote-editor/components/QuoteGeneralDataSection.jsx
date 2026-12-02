@@ -1,6 +1,6 @@
 import { Edit2, Profile } from "iconsax-react";
 
-import { PROJECT_KIND, describeExistingProjectMatch, isNewClient } from "../utils/quoteDraft.js";
+import { PROJECT_KIND, PROJECT_SOURCE, describeExistingProjectMatch, isNewClient } from "../utils/quoteDraft.js";
 import QuoteEntityTagField from "./QuoteEntityTagField.jsx";
 
 /**
@@ -16,11 +16,15 @@ function toClientTag(client) {
 /**
  * Tag de un proyecto: solo su nombre (Figma lo muestra sin avatar).
  *
- * @param {{id: number, name: string}} project - Proyecto.
- * @returns {{id: number, label: string}} Tag.
+ * @param {{id: number, kind?: "project"|"request", name: string, status?: string}} project - Proyecto o solicitud.
+ * @returns {{id: string, label: string}} Tag con identidad compuesta para evitar colisiones.
  */
 function toProjectTag(project) {
-  return { id: project.id, label: project.name };
+  const source = project.source ?? project.kind ?? PROJECT_SOURCE.PROJECT;
+  const status = source === PROJECT_SOURCE.REQUEST
+    ? "Solicitud"
+    : project.status === "in_process" ? "En proceso" : "";
+  return { id: `${source}:${project.id}`, label: status ? `${project.name} · ${status}` : project.name };
 }
 
 /**
@@ -109,8 +113,14 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
           remote={projectField.remote}
           query={projectField.query}
           onQueryChange={projectField.changeQuery}
-          onChange={(project) => onProjectChange(project ? { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name } : null)}
-          error={errors.projectId || errors.newProjectName || newProject.error}
+          onChange={(project) => onProjectChange(project ? {
+            id: project.id,
+            kind: PROJECT_KIND.EXISTING,
+            name: project.name,
+            source: project.kind ?? PROJECT_SOURCE.PROJECT,
+            status: project.status ?? null,
+          } : null)}
+          error={errors.projectId || errors.projectRequestId || errors.newProjectName || newProject.error}
           statusHint={newProject.status}
           explicitSelection
           disabled={disabled || !client}

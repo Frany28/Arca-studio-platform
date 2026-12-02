@@ -1,4 +1,5 @@
 import { query } from "../config/db.js";
+import { QUOTE_PROJECT_KIND } from "../domain/quote.js";
 import { toContainsPattern } from "../utils/sqlPatterns.js";
 
 /*
@@ -146,27 +147,36 @@ export async function findQuoteClient(clientId, executor = { query }, lockForSha
 }
 
 /**
- * Lista los proyectos no eliminados de un cliente en orden alfabético estable con cursor.
+ * Lista los proyectos no eliminados y las solicitudes abiertas de un cliente en orden
+ * alfabético estable. `kind` distingue ids que pueden coincidir entre ambas tablas.
  *
  * @param {object} options - Cliente, búsqueda y paginación validadas.
  * @param {number} options.clientId - Cliente propietario.
  * @param {string} [options.search] - Texto a buscar en el nombre.
- * @param {Array<string>|null} options.cursor - [nombre, id] del último proyecto visto.
+ * @param {Array<string>|null} options.cursor - [nombre, kind, id] del último destino visto.
  * @param {number} options.limit - Tamaño de página.
- * @returns {Promise<Array<{ id: number, name: string, status: string }>>} Hasta limit + 1 proyectos.
+ * @returns {Promise<Array<{ id: number, kind: string, name: string, status: string }>>} Hasta limit + 1 destinos.
  */
 export async function listClientProjectOptions({ clientId, cursor, limit, search }) {
   const result = await query(
-    `select p.id, p.name, p.status
-     from public.projects p
-     where p.client_id = $1 and p.deleted_at is null
-       and ($2::text is null or p.name ilike $2 escape '\\')
-       and ($3::text is null or (p.name, p.id) > ($3::text, $4::bigint))
-     order by p.name, p.id
-     limit $5`,
-    [clientId, search ? toContainsPattern(search) : null, cursor?.[0] ?? null, cursor?.[1] ?? null, limit + 1],
+    `select target.id, target.kind, target.name, target.status
+     from (
+       select p.id, '${QUOTE_PROJECT_KIND.PROJECT}'::text as kind, p.name, p.status::text as status
+       from public.projects p
+       where p.client_id = $1 and p.deleted_at is null
+       union all
+       select request.id, '${QUOTE_PROJECT_KIND.REQUEST}'::text, request.project_name, request.status::text
+       from public.project_requests request
+       where request.client_id = $1 and request.deleted_at is null
+         and request.status in ('pending_verification', 'pending_review')
+     ) target
+     where ($2::text is null or target.name ilike $2 escape '\\')
+       and ($3::text is null or (target.name, target.kind, target.id) > ($3::text, $4::text, $5::bigint))
+     order by target.name, target.kind, target.id
+     limit $6`,
+    [clientId, search ? toContainsPattern(search) : null, cursor?.[0] ?? null, cursor?.[1] ?? null, cursor?.[2] ?? null, limit + 1],
   );
-  return result.rows.map((row) => ({ id: Number(row.id), name: row.name, status: row.status }));
+  return result.rows.map((row) => ({ id: Number(row.id), kind: row.kind, name: row.name, status: row.status }));
 }
 
 /**
@@ -184,4 +194,29 @@ export async function lockQuoteProject(client, projectId) {
   );
   const row = result.rows[0];
   return row ? { clientId: Number(row.client_id), id: Number(row.id), isAvailable: row.is_available, name: row.name } : null;
+}
+
+/**
+ * Bloquea con FOR SHARE la solicitud elegida y devuelve su propietario y disponibilidad. Solo
+ * las solicitudes enviadas que siguen en verificación o revisión se pueden elegir por primera vez.
+ *
+ * @param {{ query: Function }} client - Cliente de la transacción en curso.
+ * @param {number} projectRequestId - Solicitud de proyecto.
+ * @returns {Promise<{ id: number, name: string, clientId: number, isAvailable: boolean, status: string }|null>} Solicitud o null.
+ */
+export async function lockQuoteProjectRequest(client, projectRequestId) {
+  const result = await client.query(
+    `select id, project_name as name, client_id, status::text,
+       (deleted_at is null and status in ('pending_verification', 'pending_review')) as is_available
+     from public.project_requests where id = $1 for share`,
+    [projectRequestId],
+  );
+  const row = result.rows[0];
+  return row ? {
+    clientId: Number(row.client_id),
+    id: Number(row.id),
+    isAvailable: row.is_available,
+    name: row.name,
+    status: row.status,
+  } : null;
 }

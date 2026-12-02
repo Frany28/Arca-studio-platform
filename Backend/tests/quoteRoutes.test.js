@@ -105,6 +105,22 @@ test("alta: calcula importes en el servidor, genera COT-001 y bloquea cliente, p
   assert.ok(statements.some((sql) => sql.includes("order by id for share")), "Servicios FOR SHARE en orden de id");
 });
 
+test("destinos: lista proyectos en proceso y solicitudes abiertas; una solicitud puede recibir la cotización", async (context) => {
+  const server = await startServer(context);
+  const options = await server.send("GET", "/clients/3/projects");
+  assert.equal(options.status, 200);
+  assert.deepEqual(options.body.projects.map(({ id, kind, name, status }) => [id, kind, name, status]), [
+    [9, "project", "Apto. 910", "in_process"],
+    [70, "request", "Casa en revisión", "pending_review"],
+  ]);
+
+  const created = await createQuote(server, { projectId: undefined, projectRequestId: 70 });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.deepEqual(created.body.quote.project, { id: 70, kind: "request", name: "Casa en revisión", status: "request" });
+  const version = server.database.state.versions.at(-1);
+  assert.deepEqual([version.projectId, version.projectRequestId], [null, 70]);
+});
+
 test("unidad única: cotiza la unidad del servicio con su tarifa de referencia y la tarifa aplicada elegida", async (context) => {
   // Servicio 4 «Modelado 3D & Renders»: versión anterior a la unidad única, con proyecto ($320) y
   // una alternativa histórica (espacio). Solo se cotiza la unidad del servicio (posición 1).

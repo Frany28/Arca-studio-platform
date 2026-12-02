@@ -86,6 +86,17 @@ export function columnsSetNotNull(sql, table) {
 }
 
 /**
+ * Lista las columnas de una tabla a las que una migración retira NOT NULL.
+ *
+ * @param {string} sql - SQL sin comentarios.
+ * @param {string} table - Tabla buscada.
+ * @returns {Array<string>} Columnas que pasan a admitir null.
+ */
+export function columnsDropNotNull(sql, table) {
+  return [...sql.matchAll(new RegExp(`ALTER TABLE public\\.${table} ALTER COLUMN ([a-z_]+) DROP NOT NULL;`, "g"))].map(([, name]) => name);
+}
+
+/**
  * Reúne las columnas de una tabla a lo largo de todo el historial de migraciones.
  *
  * @param {string} table - Tabla buscada.
@@ -100,6 +111,9 @@ export async function accumulatedColumns(table) {
     for (const [column, definition] of addedColumns(sql, table)) columns.set(column, definition);
     for (const column of columnsSetNotNull(sql, table)) {
       if (columns.has(column) && !/NOT NULL/.test(columns.get(column))) columns.set(column, `${columns.get(column)} NOT NULL`);
+    }
+    for (const column of columnsDropNotNull(sql, table)) {
+      if (columns.has(column)) columns.set(column, columns.get(column).replace(/\s+NOT NULL\b/, ""));
     }
   }
   return columns;

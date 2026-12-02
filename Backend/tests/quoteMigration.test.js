@@ -13,6 +13,7 @@ import {
 } from "./helpers/migrationSchema.js";
 
 const MIGRATION_NAME = "20261026120000_quotes";
+const PROJECT_REQUEST_MIGRATION_NAME = "20261202120000_quote_project_requests";
 const QUOTE_TABLES = ["quotes", "quote_versions", "quote_items"];
 
 /**
@@ -41,6 +42,15 @@ function numericOf({ maxIntegerDigits, scale }) {
 test("schema.prisma y el historial de migraciones declaran las mismas columnas y nulabilidad", async () => {
   const schema = await readFile(path.join(backendDirectory, "prisma", "schema.prisma"), "utf8");
   for (const table of QUOTE_TABLES) await assertPrismaMatchesMigrations(schema, table);
+});
+
+test("destino de cotización: exactamente un proyecto o una solicitud, con historial protegido", async () => {
+  const sql = await readMigrationStatements(PROJECT_REQUEST_MIGRATION_NAME);
+  assert.match(sql, /ALTER TABLE public\.quote_versions ALTER COLUMN project_id DROP NOT NULL;/);
+  assert.match(sql, /ADD COLUMN project_request_id BIGINT;/);
+  assert.match(sql, /chk_quote_versions_project_target\s+CHECK \(num_nonnulls\(project_id, project_request_id\) = 1\)/);
+  assert.match(sql, /FOREIGN KEY \(project_request_id\) REFERENCES public\.project_requests\(id\)\s+ON DELETE RESTRICT/);
+  assert.doesNotMatch(sql, /ON DELETE CASCADE/i);
 });
 
 test("cantidades, tarifas e importes usan las escalas del motor de cálculo", async () => {

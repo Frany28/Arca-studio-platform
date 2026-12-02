@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { quoteCreateSchema, quoteUpdateSchema } from "../../Backend/src/validation/quoteSchemas.js";
 import { buildQuoteSubmissionContent } from "../../Backend/src/domain/quote.js";
-import { PROJECT_KIND, createLineFromService, toQuotePayload } from "../src/pages/admin-services-quotes/quote-editor/utils/quoteDraft.js";
+import { PROJECT_KIND, PROJECT_SOURCE, createLineFromService, toQuotePayload } from "../src/pages/admin-services-quotes/quote-editor/utils/quoteDraft.js";
 
 // Contrato del editor con el backend: el cuerpo que construye el frontend debe superar la
 // validación Zod real de POST/PATCH /admin/quotes, y un reintento del mismo borrador debe producir
@@ -43,6 +43,18 @@ test("alta y edición con proyecto existente: projectId válido; la edición rec
   const renamed = { ...existing, project: { kind: PROJECT_KIND.NEW, name: "Casa nueva" } };
   assert.ok(parse(quoteUpdateSchema, { body: { ...toQuotePayload(renamed), expectedVersion: 1 }, params: { quoteId: "5" } }).issues.length);
   assert.ok(parse(quoteUpdateSchema, { body: { ...toQuotePayload(existing), expectedVersion: 1, submissionId: randomUUID() }, params: { quoteId: "5" } }).issues.length);
+});
+
+test("alta y edición con solicitud abierta: projectRequestId supera el contrato real", () => {
+  const request = {
+    ...BASE_DRAFT,
+    project: { id: 70, kind: PROJECT_KIND.EXISTING, name: "Casa en revisión", source: PROJECT_SOURCE.REQUEST },
+  };
+  const payload = toQuotePayload(request);
+  assert.equal(payload.projectRequestId, 70);
+  assert.equal(payload.projectId, undefined);
+  assert.equal(parse(quoteCreateSchema, { body: { ...payload, submissionId: randomUUID() } }).issues, undefined);
+  assert.equal(parse(quoteUpdateSchema, { body: { ...payload, expectedVersion: 1 }, params: { quoteId: "5" } }).issues, undefined);
 });
 
 test("idempotencia: reenviar el mismo borrador produce la misma huella; cambiarlo, otra", () => {

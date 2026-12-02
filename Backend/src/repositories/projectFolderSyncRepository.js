@@ -54,18 +54,21 @@ export async function loadSystemFolderFileTitles(client) {
 }
 
 /**
- * Cuenta las cotizaciones (versión comercial vigente) de cada proyecto vigente.
+ * Cuenta las cotizaciones (versión comercial vigente) de cada proyecto vigente. Una cotización
+ * creada para una solicitud pasa a contarse cuando esa solicitud se convierte en proyecto.
  *
  * @param {{ query: Function }} client - Cliente PostgreSQL.
  * @returns {Promise<Array<{ project_id: string, quotes: number }>>} Cotizaciones por proyecto.
  */
 export async function countProjectQuotes(client) {
   const result = await client.query(`
-    select quote_version.project_id, count(*)::int as quotes
+    select project.id as project_id, count(*)::int as quotes
     from public.quote_versions quote_version
-    inner join public.projects project on project.id = quote_version.project_id and project.deleted_at is null
+    left join public.project_requests request on request.id = quote_version.project_request_id
+    inner join public.projects project on project.id = coalesce(quote_version.project_id, request.converted_project_id)
+      and project.deleted_at is null
     where quote_version.is_current
-    group by quote_version.project_id`);
+    group by project.id`);
   return result.rows;
 }
 

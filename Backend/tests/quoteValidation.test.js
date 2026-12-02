@@ -4,8 +4,10 @@ import test from "node:test";
 import { encodeCursor } from "../src/utils/pagination.js";
 import {
   quoteCreateSchema,
+  quoteClientOptionsSchema,
   quoteListSchema,
   quotePdfSchema,
+  quoteProjectOptionsSchema,
   quoteUpdateSchema,
 } from "../src/validation/quoteSchemas.js";
 
@@ -92,4 +94,22 @@ test("alta: un proyecto nuevo exige submissionId; un proyecto existente no", () 
   assert.deepEqual(errorPaths(quoteCreateSchema, { body: newProject }), ["body.submissionId"]);
   assert.deepEqual(errorPaths(quoteCreateSchema, { body: { ...newProject, submissionId: VALID_CREATE_BODY.submissionId } }), []);
   assert.deepEqual(errorPaths(quoteCreateSchema, { body: VALID_BODY }), [], "Con projectId sigue siendo opcional");
+});
+
+test("alta y edición: una solicitud sustituye al proyecto, nunca se aceptan ambas referencias", () => {
+  const { projectId: _projectId, ...withoutProject } = VALID_BODY;
+  const request = { ...withoutProject, projectRequestId: 70 };
+  assert.deepEqual(errorPaths(quoteCreateSchema, { body: request }), []);
+  assert.deepEqual(errorPaths(quoteUpdateSchema, { body: { ...request, expectedVersion: 1 }, params: { quoteId: "5" } }), []);
+  assert.ok(errorPaths(quoteCreateSchema, { body: { ...VALID_BODY, projectRequestId: 70 } }).includes("body.newProjectName"));
+  assert.ok(errorPaths(quoteUpdateSchema, { body: { ...VALID_BODY, expectedVersion: 1, projectRequestId: 70 }, params: { quoteId: "5" } }).includes("body.projectId"));
+});
+
+test("opciones: el cursor de clientes no se confunde con el cursor compuesto de proyectos y solicitudes", () => {
+  const clientCursor = encodeCursor(["Leonel Pérez", "3"]);
+  const targetCursor = encodeCursor(["Casa en revisión", "request", "70"]);
+  assert.deepEqual(errorPaths(quoteClientOptionsSchema, { query: { cursor: clientCursor } }), []);
+  assert.deepEqual(errorPaths(quoteProjectOptionsSchema, { params: { clientId: "3" }, query: { cursor: targetCursor } }), []);
+  assert.ok(errorPaths(quoteClientOptionsSchema, { query: { cursor: targetCursor } }).includes("query.cursor"));
+  assert.ok(errorPaths(quoteProjectOptionsSchema, { params: { clientId: "3" }, query: { cursor: clientCursor } }).includes("query.cursor"));
 });

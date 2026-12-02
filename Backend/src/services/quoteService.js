@@ -4,6 +4,7 @@ import { withTransaction } from "../config/db.js";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../errors/appError.js";
 import {
   QUOTE_CURRENCY,
+  QUOTE_PROJECT_KIND,
   QUOTE_SORT_FIELDS,
   buildQuoteSubmissionContent,
   chooseQuoteUnitOption,
@@ -26,6 +27,7 @@ import {
   listQuoteClientOptions,
   lockQuoteClientCreation,
   lockQuoteProject,
+  lockQuoteProjectRequest,
 } from "../repositories/quoteParticipantRepository.js";
 import {
   countQuotes,
@@ -51,6 +53,20 @@ export const QUOTE_NOT_FOUND_MESSAGE = "La cotización solicitada no existe.";
 const CLIENT_NAME_MATCH_LIMIT = 50;
 
 /**
+ * Obtiene la clave del cursor de una cotización según el orden solicitado. Conserva los decimales
+ * y el instante exacto que entrega el repositorio para que la página siguiente no omita registros.
+ *
+ * @param {object} quote - Cotización de la fila actual.
+ * @param {string} sort - Orden validado del listado.
+ * @returns {string} Clave estable del cursor.
+ */
+function quoteCursorValue(quote, sort) {
+  if (sort === QUOTE_SORT_FIELDS.CODE) return String(quote.id);
+  if (sort === QUOTE_SORT_FIELDS.TOTAL) return quote.servicesTotal;
+  return quote.cursorCreatedAt;
+}
+
+/**
  * Obtiene una página del listado de cotizaciones con búsqueda, intervalo de fechas y orden por
  * fecha de creación, código o total, paginada por cursor. No usa caché: los datos cambian por edición directa.
  *
@@ -68,13 +84,8 @@ export async function getQuotesPage(filters) {
     search: filters.search,
     sort: filters.sort,
   });
-  const cursorKey = {
-    [QUOTE_SORT_FIELDS.CODE]: (quote) => String(quote.id),
-    [QUOTE_SORT_FIELDS.CREATED]: (quote) => quote.cursorCreatedAt,
-    [QUOTE_SORT_FIELDS.TOTAL]: (quote) => quote.servicesTotal,
-  }[filters.sort];
   const page = pageResult(rows, limit, ({ cursorCreatedAt, ...quote }) => quote,
-    (quote) => [cursorKey(quote), String(quote.id)]);
+    (quote) => [quoteCursorValue(quote, filters.sort), String(quote.id)]);
   return { nextCursor: page.nextCursor, quotes: page.items };
 }
 
@@ -169,29 +180,33 @@ export async function getClientProjectOptions({ clientId, filters }) {
     throw new NotFoundError("QUOTE_CLIENT_NOT_FOUND", "El cliente seleccionado no existe.");
   }
   const limit = parsePageLimit(filters.limit);
-  const rows = await listClientProjectOptions({ clientId, cursor: decodeCursor(filters.cursor), limit, search: filters.search });
-  const page = pageResult(rows, limit, (project) => project, (project) => [project.name, String(project.id)]);
+  const rows = await listClientProjectOptions({ clientId, cursor: decodeCursor(filters.cursor, 3), limit, search: filters.search });
+  const page = pageResult(rows, limit, (project) => project, (project) => [project.name, project.kind, String(project.id)]);
   return { nextCursor: page.nextCursor, projects: page.items };
 }
 
 /**
- * Valida y bloquea con FOR SHARE el cliente y el proyecto del cliente; si no cambian respecto a la
- * versión vigente conservan sus nombres copiados. Uno nuevo debe estar activo y no eliminado.
- * Con `newProjectName` (solo en el alta) el proyecto se crea después: `project` es null.
+ * Valida y bloquea con FOR SHARE el cliente y el destino (proyecto o solicitud); si no cambian,
+ * conserva sus nombres copiados. Una selección nueva debe seguir disponible: proyecto no eliminado
+ * o solicitud abierta; con `newProjectName` el proyecto se crea después y `project` es null.
  *
  * @param {{ query: Function }} client - Cliente de la transacción en curso.
  * @param {object} options - Datos de la operación.
  * @param {number} options.clientId - Cliente elegido.
  * @param {number} [options.projectId] - Proyecto existente elegido.
+ * @param {number} [options.projectRequestId] - Solicitud abierta elegida.
  * @param {string} [options.newProjectName] - Nombre del proyecto draft que se creará.
  * @param {object|null} options.current - Cotización vigente al editar; null al crear.
- * @returns {Promise<{ client: { id: number, name: string }, project: { id: number, name: string }|null }>} Participantes.
- * @throws {ValidationError} Con `fields.clientId` o `fields.projectId` si no son válidos.
+ * @returns {Promise<{ client: { id: number, name: string }, project: { id: number, kind: string, name: string }|null }>} Participantes.
+ * @throws {ValidationError} Con el campo del cliente, proyecto o solicitud que no sea válido.
  */
-async function resolveQuoteParticipants(client, { clientId, current, newProjectName, projectId }) {
+async function resolveQuoteParticipants(client, { clientId, current, newProjectName, projectId, projectRequestId }) {
   const fields = {};
   const keepsClient = current?.client.id === clientId;
-  const keepsProject = keepsClient && current?.project.id === projectId;
+  const projectKind = projectRequestId === undefined ? QUOTE_PROJECT_KIND.PROJECT : QUOTE_PROJECT_KIND.REQUEST;
+  const targetId = projectRequestId ?? projectId;
+  const currentProjectKind = current?.project.kind ?? QUOTE_PROJECT_KIND.PROJECT;
+  const keepsProject = keepsClient && current?.project.id === targetId && currentProjectKind === projectKind;
 
   const clientRecord = await findQuoteClient(clientId, client, true);
   if (!clientRecord) fields.clientId = "El cliente seleccionado no existe.";
@@ -202,15 +217,32 @@ async function resolveQuoteParticipants(client, { clientId, current, newProjectN
     return { client: { id: clientId, name: clientRecord.name }, project: null };
   }
 
-  const project = await lockQuoteProject(client, projectId);
-  if (!project) fields.projectId = "El proyecto seleccionado no existe.";
-  else if (project.clientId !== clientId) fields.projectId = "El proyecto no pertenece al cliente seleccionado.";
-  else if (!keepsProject && !project.isAvailable) fields.projectId = "El proyecto seleccionado fue eliminado.";
+  const project = projectKind === QUOTE_PROJECT_KIND.REQUEST
+    ? await lockQuoteProjectRequest(client, projectRequestId)
+    : await lockQuoteProject(client, projectId);
+  const field = projectKind === QUOTE_PROJECT_KIND.REQUEST ? "projectRequestId" : "projectId";
+  const entityName = projectKind === QUOTE_PROJECT_KIND.REQUEST ? "La solicitud seleccionada" : "El proyecto seleccionado";
+  if (!project) fields[field] = `${entityName} no existe.`;
+  else if (project.clientId !== clientId) {
+    fields[field] = projectKind === QUOTE_PROJECT_KIND.REQUEST
+      ? "La solicitud seleccionada no pertenece al cliente seleccionado."
+      : "El proyecto no pertenece al cliente seleccionado.";
+  }
+  else if (!keepsProject && !project.isAvailable) {
+    fields[field] = projectKind === QUOTE_PROJECT_KIND.REQUEST
+      ? "La solicitud seleccionada ya no está en verificación o revisión."
+      : "El proyecto seleccionado fue eliminado.";
+  }
 
   if (Object.keys(fields).length) throw new ValidationError(undefined, fields);
   return {
     client: { id: clientId, name: keepsClient ? current.client.name : clientRecord.name },
-    project: { id: projectId, name: keepsProject ? current.project.name : project.name },
+    project: {
+      id: targetId,
+      kind: projectKind,
+      name: keepsProject ? current.project.name : project.name,
+      status: projectKind === QUOTE_PROJECT_KIND.REQUEST ? "request" : project.status ?? null,
+    },
   };
 }
 
@@ -489,7 +521,9 @@ export function toStoredContent(quote) {
       unitRate: item.unitRate,
     })),
     notes: quote.notes,
-    projectId: quote.project.id,
+    ...(quote.project.kind === QUOTE_PROJECT_KIND.REQUEST
+      ? { projectRequestId: quote.project.id }
+      : { projectId: quote.project.id }),
     referenceVat: { enabled: quote.referenceVat.enabled, rate: quote.referenceVat.rate },
   };
 }
@@ -522,7 +556,14 @@ export async function updateQuote({ payload, quoteId, user }) {
       // Conserva el IVA de la versión guardada: su tasa histórica, o sin IVA si es anterior a la regla.
       const referenceVat = resolveQuoteReferenceVat({ stored: current.referenceVat });
       const { lines, referenceVat: vat, servicesTotal } = await resolveQuoteLines(client, { current, items: payload.items, referenceVat });
-      const next = { clientId: payload.clientId, items: lines, notes: payload.notes, projectId: payload.projectId, referenceVat };
+      const next = {
+        clientId: payload.clientId,
+        items: lines,
+        notes: payload.notes,
+        projectId: payload.projectId,
+        projectRequestId: payload.projectRequestId,
+        referenceVat,
+      };
       if (!hasQuoteContentChanged(toStoredContent(current), next)) return { changed: false, quote: current };
 
       await retireCurrentQuoteVersion(client, quoteId);

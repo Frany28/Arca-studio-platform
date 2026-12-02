@@ -1,4 +1,5 @@
 import { describeClientNameError, normalizeClientName } from "../../../../../../Backend/src/domain/clientName.js";
+import { QUOTE_PROJECT_KIND } from "../../../../../../Backend/src/domain/quote.js";
 import { describeProjectNameError, normalizeProjectName, projectNameKey } from "../../../../../../Backend/src/domain/projectName.js";
 import { QUOTE_INPUT_FORMATS, parseDecimalInput } from "./quoteAmounts.js";
 
@@ -11,6 +12,7 @@ export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes:
 // Proyecto del borrador: uno existente elegido en las sugerencias o, solo en el alta, el nombre de
 // uno nuevo que el backend crea como Draft al guardar la cotización.
 export const PROJECT_KIND = Object.freeze({ EXISTING: "existing", NEW: "new" });
+export const PROJECT_SOURCE = QUOTE_PROJECT_KIND;
 
 // Cliente del borrador: uno existente (opción del selector, con id) o, solo en el alta, el nombre
 // de uno nuevo (`{kind: "new", name, acknowledged}`) cuya ficha y cuenta pendiente crea el backend
@@ -73,7 +75,9 @@ export function findExactProjectMatch(options, name) {
  * @returns {string} Mensaje para el campo.
  */
 export function describeExistingProjectMatch(project) {
-  return `Ya existe el proyecto «${project.name}» para este cliente. Selecciónalo en las sugerencias.`;
+  return project.kind === PROJECT_SOURCE.REQUEST
+    ? `Ya existe la solicitud «${project.name}» para este cliente. Selecciónala en las sugerencias.`
+    : `Ya existe el proyecto «${project.name}» para este cliente. Selecciónalo en las sugerencias.`;
 }
 
 /**
@@ -163,7 +167,13 @@ export function draftFromQuote(quote) {
       unitRate: toEditableDecimal(item.unitRate),
     })),
     notes: quote.notes ?? "",
-    project: { id: quote.project.id, kind: PROJECT_KIND.EXISTING, name: quote.project.name },
+    project: {
+      id: quote.project.id,
+      kind: PROJECT_KIND.EXISTING,
+      name: quote.project.name,
+      source: quote.project.kind ?? PROJECT_SOURCE.PROJECT,
+      status: quote.project.status ?? null,
+    },
   };
 }
 
@@ -181,7 +191,7 @@ export function draftFromProject(project) {
     ...EMPTY_QUOTE_DRAFT,
     client: { id: project.client.id, name: project.client.name || "", profilePhotoUrl: "" },
     lines: [],
-    project: { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name },
+    project: { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name, source: PROJECT_SOURCE.PROJECT, status: project.status ?? null },
   };
 }
 
@@ -200,17 +210,19 @@ function toPayloadDecimal(value, format) {
 
 /**
  * Traduce el borrador al cuerpo de `POST/PATCH /admin/quotes`: id del cliente o, solo en el alta,
- * `newClient` con el nombre normalizado y las coincidencias confirmadas; id del proyecto existente o
- * nombre del proyecto nuevo (`newProjectName`), observaciones (vacías → null) y conceptos.
+ * `newClient` con el nombre normalizado y las coincidencias confirmadas; id del proyecto existente,
+ * id de la solicitud abierta o nombre del proyecto nuevo (`newProjectName`), observaciones y conceptos.
  *
  * @param {Object} draft - Borrador.
- * @returns {{clientId?: number|null, newClient?: Object, projectId?: number|null, newProjectName?: string,
+ * @returns {{clientId?: number|null, newClient?: Object, projectId?: number|null, projectRequestId?: number|null, newProjectName?: string,
  *   notes: string|null, items: Array<Object>}} Cuerpo.
  */
 export function toQuotePayload(draft) {
   const project = draft.project?.kind === PROJECT_KIND.NEW
     ? { newProjectName: normalizeProjectName(draft.project.name) }
-    : { projectId: draft.project?.id ?? null };
+    : draft.project?.source === PROJECT_SOURCE.REQUEST
+      ? { projectRequestId: draft.project?.id ?? null }
+      : { projectId: draft.project?.id ?? null };
   const acknowledged = draft.client?.acknowledged ?? NO_ACKNOWLEDGED_MATCHES;
   const client = isNewClient(draft.client)
     ? { newClient: { acknowledgedClientIds: acknowledged.clientIds, acknowledgedUserIds: acknowledged.userIds, name: normalizeClientName(draft.client.name) } }

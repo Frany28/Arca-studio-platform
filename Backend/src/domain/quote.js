@@ -17,6 +17,7 @@ import { parseScaledDecimal } from "../utils/scaledDecimal.js";
  */
 
 export const QUOTE_CURRENCY = "USD";
+export const QUOTE_PROJECT_KIND = Object.freeze({ PROJECT: "project", REQUEST: "request" });
 export const QUOTE_NOTES_MAX_LENGTH = 2000;
 /** Conceptos admitidos por cotización: acota el tamaño de la petición y del PDF. */
 export const QUOTE_MAX_ITEMS = 100;
@@ -123,17 +124,20 @@ function comparableDecimal(value, format) {
  *
  * @param {object} content - Contenido de la cotización.
  * @param {number} content.clientId - Cliente.
- * @param {number} content.projectId - Proyecto.
+ * @param {number} [content.projectId] - Proyecto existente.
+ * @param {number} [content.projectRequestId] - Solicitud de proyecto.
  * @param {string|null} content.notes - Observaciones.
  * @param {{ enabled: boolean, rate: string|null }} [content.referenceVat] - IVA referencial aplicado; ausente, sin IVA.
  * @param {Array<{ serviceId: number, serviceVersionId: number, serviceVersionUnitOptionId: number, quantity: string,
  *   unitRate: string }>} content.items - Conceptos.
  * @returns {string} Huella comparable del contenido.
  */
-function quoteContentFingerprint({ clientId, items, notes, projectId, referenceVat }) {
+function quoteContentFingerprint({ clientId, items, notes, projectId, projectRequestId, referenceVat }) {
   return JSON.stringify([
     Number(clientId),
-    Number(projectId),
+    projectRequestId == null
+      ? [QUOTE_PROJECT_KIND.PROJECT, Number(projectId)]
+      : [QUOTE_PROJECT_KIND.REQUEST, Number(projectRequestId)],
     notes ?? null,
     referenceVat?.enabled ? comparableDecimal(referenceVat.rate, QUOTE_DECIMAL_FORMATS.vatRate) : null,
     items.map((item) => [
@@ -168,15 +172,20 @@ export function hasQuoteContentChanged(current, next) {
  * @param {number} [payload.clientId] - Cliente existente.
  * @param {{ name: string }} [payload.newClient] - Cliente nuevo; las coincidencias confirmadas no forman parte de la huella.
  * @param {number} [payload.projectId] - Proyecto existente.
+ * @param {number} [payload.projectRequestId] - Solicitud de proyecto abierta.
  * @param {string} [payload.newProjectName] - Nombre normalizado del proyecto nuevo.
  * @param {string|null} payload.notes - Observaciones.
  * @param {Array<{ serviceId: number, quantity: string, unitRate: string }>} payload.items - Conceptos.
  * @returns {string} Contenido canónico del alta.
  */
-export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId }) {
+export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId, projectRequestId }) {
   return JSON.stringify([
     newClient ? ["newClient", newClient.name] : Number(clientId),
-    projectId ? ["project", Number(projectId)] : ["newProject", newProjectName],
+    projectId
+      ? [QUOTE_PROJECT_KIND.PROJECT, Number(projectId)]
+      : projectRequestId
+        ? [QUOTE_PROJECT_KIND.REQUEST, Number(projectRequestId)]
+        : ["newProject", newProjectName],
     notes ?? null,
     items.map((item) => [
       Number(item.serviceId),
