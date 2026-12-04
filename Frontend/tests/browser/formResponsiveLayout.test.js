@@ -231,13 +231,24 @@ for (const theme of ["light", "dark"]) {
     const page = await openForm(context, "/dashboard-arquitecto/nuevo-proyecto", { theme });
     const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
     await name.fill("Proyecto responsive conservado");
-    const type = page.getByRole("combobox", { name: "Tipo de proyecto", exact: true });
-    await type.selectOption("residential");
+    const type = page.getByRole("button", { name: "Tipo de proyecto", exact: true });
+    await type.click();
+    await page.getByRole("menuitemradio", { name: "Residencial", exact: true }).click();
+    await setRailState(page, 1440, false);
     await page.setViewportSize({ width: 320, height: 1000 });
+    await type.click();
+    const menu = page.getByRole("menu", { name: "Tipo de proyecto" });
+    const bounds = await menu.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 1000);
+    await page.keyboard.press("Escape");
     assert.deepEqual(await measureFormOverflow(page), { document: 0, content: 0, panel: 0, outsideControls: [] });
     await checkResponsiveMatrix(page, `Nuevo proyecto ${theme}`, CREATION_WIDTHS);
     assert.equal(await name.inputValue(), "Proyecto responsive conservado");
-    assert.equal(await type.inputValue(), "residential");
+    assert.equal((await type.textContent()).trim(), "Residencial");
+    await type.click();
+    const selected = menu.getByRole("menuitemradio", { name: "Residencial", exact: true });
+    assert.equal(await selected.getAttribute("aria-checked"), "true");
+    await page.keyboard.press("Escape");
   });
 }
 

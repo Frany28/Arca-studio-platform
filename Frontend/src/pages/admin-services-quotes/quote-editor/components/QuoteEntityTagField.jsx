@@ -42,6 +42,7 @@ const VISIBLE_SUGGESTIONS = 6;
 function QuoteEntityTagField({
   disabled = false, emptyMessage, error, explicitSelection = false, icon, id, label, onChange, onQueryChange, placeholder,
   query, remote, selected, statusHint = "", toTag, withAvatar,
+  className = "", size = "S", showLeadingIcon = true, showDisabledTags = false, tagGroupPlacement = "inline", wrapTags = false,
 }) {
   const [focused, setFocused] = useState(false);
   // Foco recibido desde la navegación a errores tras «Guardar»: el campo conserva su presentación de
@@ -62,7 +63,8 @@ function QuoteEntityTagField({
    */
   function tagOf(option) {
     const tag = toTag(option);
-    return { ...tag, avatar: withAvatar, avatarContent: tag.avatarSrc ? "Image" : "Text", avatarTheme: "Neutral", closeIcon: true };
+    return { ...tag, avatar: withAvatar, avatarContent: tag.avatarSrc ? "Image" : "Text", avatarTheme: "Neutral",
+      closeIcon: !(disabled && showDisabledTags) };
   }
   // En la selección explícita se pasan exactamente las sugerencias visibles (mismo filtro y límite
   // que aplica el Input), para que la opción activa del teclado sea la que se ve.
@@ -137,16 +139,16 @@ function QuoteEntityTagField({
   }
 
   return (
-    <div className="flex w-[320px] max-w-full flex-col gap-[8px] max-[767px]:w-full">
+    <div className={`flex w-[320px] max-w-full flex-col gap-[8px] max-[767px]:w-full ${className}`}>
       <Input
         id={id}
         type="Tags"
-        size="S"
+        size={size}
         label={label}
         required
         showLabel
         showLabelInfo={false}
-        showLeftIcon
+        showLeftIcon={showLeadingIcon}
         leftIcon={icon}
         showRightIcon={false}
         placeholder={selected ? "" : placeholder}
@@ -161,8 +163,11 @@ function QuoteEntityTagField({
         aria-describedby={hint ? hintId : undefined}
         aria-invalid={error ? true : undefined}
         disabled={disabled}
+        showDisabledTags={showDisabledTags}
+        wrapTags={wrapTags}
         tags={selected ? [tagOf(selected)] : []}
         tagOptions={suggestions}
+        tagGroupPlacement={tagGroupPlacement}
         showTagOptionsOnFocus
         maxVisibleTagOptions={VISIBLE_SUGGESTIONS}
         tagGroupAriaLabel={`Opciones de ${label.toLowerCase()}`}

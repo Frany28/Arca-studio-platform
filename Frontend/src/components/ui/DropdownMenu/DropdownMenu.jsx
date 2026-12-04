@@ -6,6 +6,7 @@ import Avatar from "../Avatar/Avatar.jsx";
 import Checkbox from "../Checkbox/Checkbox.jsx";
 import ScrollBar from "../ScrollBar/ScrollBar.jsx";
 import Flag from "../../Flag.jsx";
+import { TickCircle } from "iconsax-react";
 import { useVerticalScrollBar } from "../../../hooks/useVerticalScrollBar.js";
 import {
   DROPDOWN_MENU_DEFAULT_ITEMS,
@@ -432,6 +433,7 @@ function renderMenuItemLeading(
  * @param {boolean} [props.truncateItemLabels=false] - Recorta las etiquetas largas de las opciones.
  * @param {import("react").ReactNode} [props.triggerIcon] - Icono final alternativo del disparador.
  * @param {boolean} [props.focusItemsOnOpen=false] - Enfoca la primera opción al abrir el menú.
+ * @param {boolean} [props.singleSelect=false] - Opciones de radio con flechas, foco y marca de selección.
  * @returns {import("react").ReactElement} Disparador con su menú.
  */
 function DropdownMenu({
@@ -442,7 +444,9 @@ function DropdownMenu({
   className,
   triggerClassName,
   triggerIcon,
+  triggerId,
   focusItemsOnOpen = false,
+  singleSelect = false,
   triggerWrapperClassName,
   contentClassName,
   itemClassName,
@@ -634,16 +638,23 @@ function DropdownMenu({
       triggerRef.current?.focus();
     }
 
+    function handleFocusIn(event) {
+      if (wrapperRef.current?.contains(event.target) || contentRef.current?.contains(event.target)) return;
+      setMenuOpen(false);
+    }
+
     document.addEventListener("mousedown", handlePointerDown);
     document.addEventListener("touchstart", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
+    if (singleSelect) document.addEventListener("focusin", handleFocusIn);
 
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("touchstart", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
+      if (singleSelect) document.removeEventListener("focusin", handleFocusIn);
     };
-  }, [interactive, isOpenControlled, onOpenChange, resolvedOpen]);
+  }, [interactive, isOpenControlled, onOpenChange, resolvedOpen, singleSelect]);
 
   // En portal, el menú se mide contra el disparador antes del paint (ya montado y oculto, para
   // conocer su altura) y lo acompaña mientras está abierto (scroll de la tabla o del modal,
@@ -655,20 +666,22 @@ function DropdownMenu({
     const anchor = wrapperRef.current;
     const updatePosition = () => setPortalPosition(getPortalMenuPosition(
       anchor.getBoundingClientRect(),
-      contentRef.current?.offsetHeight ?? 0,
+      (singleSelect ? contentRef.current?.scrollHeight : contentRef.current?.offsetHeight) ?? 0,
       window.innerHeight,
+      singleSelect,
     ));
     updatePosition();
     return observeAnchorLayout({ anchor, getPanel: () => contentRef.current, onChange: updatePosition });
-  }, [portal, resolvedOpen]);
+  }, [portal, resolvedOpen, singleSelect]);
 
   useEffect(() => {
-    if (!resolvedOpen || !focusItemsOnOpen) return undefined;
+    if (!resolvedOpen || !(focusItemsOnOpen || singleSelect)) return undefined;
     const frame = window.requestAnimationFrame(() => {
-      contentRef.current?.querySelector("button")?.focus({ preventScroll: true });
+      const selected = singleSelect ? contentRef.current?.querySelector('[aria-checked="true"]') : null;
+      (selected ?? contentRef.current?.querySelector("button"))?.focus({ preventScroll: !singleSelect });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [focusItemsOnOpen, resolvedOpen]);
+  }, [focusItemsOnOpen, resolvedOpen, singleSelect]);
 
   const setMenuOpen = (nextOpen) => {
     if (!isOpenControlled) {
@@ -737,7 +750,25 @@ function DropdownMenu({
     onItemSelect?.(item);
     setMenuOpen(false);
     setInternalHoveredItemId(null);
+    if (singleSelect) triggerRef.current?.focus({ preventScroll: true });
   };
+
+  /** Recorre las opciones enfocables y devuelve Tab al orden natural del formulario. */
+  function handleMenuNavigation(event) {
+    if (event.key === "Tab") {
+      setMenuOpen(false);
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(contentRef.current?.querySelectorAll('[role="menuitemradio"]') ?? []);
+    if (items.length === 0) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  }
 
   return (
     <div
@@ -767,6 +798,7 @@ function DropdownMenu({
       >
         <button
           ref={triggerRef}
+          id={triggerId}
           type="button"
           className={clsx(
             "group flex w-full items-center gap-[8px] rounded-[12px] text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-10)]",
@@ -796,6 +828,10 @@ function DropdownMenu({
           onTouchCancel={handlePressEnd}
           onBlur={handlePressEnd}
           onKeyDown={(event) => {
+            if (singleSelect && !resolvedOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              event.preventDefault();
+              handleToggle();
+            }
             if (event.key === "Enter" || event.key === " ") {
               handlePressStart();
             }
@@ -856,6 +892,8 @@ function DropdownMenu({
           ref={contentRef}
           id={`${menuId}-content`}
           role="menu"
+          aria-label={singleSelect ? ariaLabel : undefined}
+          onKeyDown={singleSelect ? handleMenuNavigation : undefined}
           className={clsx(
             portal
               ? clsx(
@@ -865,12 +903,13 @@ function DropdownMenu({
               : "absolute inset-x-0 top-full z-[110] box-border w-auto rounded-b-[12px] border border-[var(--color-neutral-200)] border-t-0 bg-[var(--color-neutral-100)]",
             contentPaddingClassName,
             resolvedOpen ? "flex flex-col gap-[4px]" : "hidden",
+            portal && singleSelect && "overflow-y-auto overscroll-contain [&>button]:shrink-0",
             contentClassName,
           )}
           data-node-id={DROPDOWN_MENU_NODE_IDS.content}
           // Oculto hasta medir el disparador para no dibujarse un frame en el origen.
           style={portal ? (portalPosition
-            ? { left: portalPosition.left, top: portalPosition.top, width: portalPosition.width }
+            ? { left: portalPosition.left, top: portalPosition.top, width: portalPosition.width, maxHeight: portalPosition.maxHeight }
             : { visibility: "hidden" }) : undefined}
         >
           {limitsVisibleItems ? (
@@ -937,9 +976,10 @@ function DropdownMenu({
         <button
           key={item.id ?? `${item.label}-${index}`}
           type="button"
-          role={itemType === "Checkbox" ? "menuitemcheckbox" : "menuitem"}
+          role={itemType === "Checkbox" ? "menuitemcheckbox" : singleSelect ? "menuitemradio" : "menuitem"}
+          tabIndex={singleSelect ? -1 : undefined}
           aria-checked={
-            itemType === "Checkbox" ? item.checked === "Yes" : undefined
+            itemType === "Checkbox" ? item.checked === "Yes" : singleSelect ? isSelectedItem : undefined
           }
           className={clsx(
             "group flex w-full items-center gap-[8px] rounded-[8px] px-[8px] text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-10)]",
@@ -965,6 +1005,8 @@ function DropdownMenu({
             })
           }
         >
+          {singleSelect ? <TickCircle size="16" color="currentColor" aria-hidden="true"
+            className={clsx("order-last shrink-0 text-[var(--color-text-300)]", !isSelectedItem && "invisible")} /> : null}
           <div className="flex min-w-0 flex-1 items-center gap-[12px]">
             {renderMenuItemLeading(
               itemType,

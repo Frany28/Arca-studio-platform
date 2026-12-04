@@ -64,6 +64,8 @@ function hasTextValue(value) {
  * @param {boolean} props.required Obligatoriedad visual y nativa; conserva true por defecto.
  * @param {boolean} props.disabled Bloqueo efectivo, también activado por state="Disabled".
  * @param {boolean} [props.showDisabledTags=false] Conserva las etiquetas informativas en Tags bloqueados.
+ * @param {boolean} [props.showRequiredIndicator] Permite marcar requisitos visuales sin cambiar `required`.
+ * @param {boolean} [props.wrapTags=false] Distribuye los tags seleccionados en varias líneas.
  * @param {Array<{id: string|number, label: string, description?: string}>} [props.prefixOptions]
  * Opciones del selector de la variante "Prefix select"; `label` es el texto visible del prefijo.
  * En la variante "Tags" añaden el mismo selector delante de las etiquetas (por ejemplo, unidad
@@ -102,6 +104,7 @@ function Input({
   showDisabledTags = false,
   information: legacyInformation,
   required = true,
+  showRequiredIndicator = required,
   leftIcon = null,
   rightIcon = null,
   rightIconAriaLabel,
@@ -120,6 +123,7 @@ function Input({
   prefixReadOnly = false,
   attachedOptionsPlacement = null,
   tags = [],
+  wrapTags = false,
   tagOptions = INPUT_TAG_DEFAULT_ITEMS,
   tagGroupAriaLabel,
   tagGroupPlacement = "inline",
@@ -394,6 +398,7 @@ function Input({
                 normalizedVisibleTags={normalizedVisibleTags}
                 sizing={sizing}
                 disabled={isDisabled}
+                wrapTags={wrapTags}
                 handleRemoveTag={handleRemoveTag}
               />
             ) : null}
@@ -480,7 +485,7 @@ function Input({
             className={clsx(
               "flex min-w-0 flex-1 items-center gap-[4px]",
               resolvedType === "Tags"
-                ? "flex-nowrap overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+                ? wrapTags ? "flex-wrap" : "flex-nowrap overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                 : "flex-wrap",
             )}
           >
@@ -490,6 +495,7 @@ function Input({
                 normalizedVisibleTags={normalizedVisibleTags}
                 sizing={sizing}
                 disabled={isDisabled}
+                wrapTags={wrapTags}
                 handleRemoveTag={handleRemoveTag}
               />
             ) : null}
@@ -576,7 +582,7 @@ function Input({
         <Label
           htmlFor={inputId}
           label={label}
-          required={required}
+          required={showRequiredIndicator}
           information={showLabelInfo}
           state={stateStyles.labelState}
         />

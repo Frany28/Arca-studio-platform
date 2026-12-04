@@ -11,7 +11,7 @@ import { getTagOptionId } from "./tagUtils.js";
  * @returns {import("react").ReactNode} Tags inline o grupo externo.
  */
 export default function InputTagGroup({
-  inline = false, normalizedVisibleTags, sizing, disabled, handleRemoveTag,
+  inline = false, wrapTags = false, normalizedVisibleTags, sizing, disabled, handleRemoveTag,
   handleTagOptionSelection, tagGroupId, tagGroupAriaLabel, label,
   showSelectedTagsBelow, showTagOptionsOnFocus, visibleSelectableTags,
   showTagGroupAsOverlay, explicitSelection = false, activeTagOptionIndex = -1,
@@ -30,6 +30,7 @@ export default function InputTagGroup({
           closeIcon={tag.closeIcon ?? true}
           count={false}
           className={inline ? "max-w-full" : undefined}
+          title={wrapTags ? tag.label : undefined}
           disabled={disabled}
           onMouseDown={(event) => event.preventDefault()}
           onRemove={() => handleRemoveTag(tag.id)}

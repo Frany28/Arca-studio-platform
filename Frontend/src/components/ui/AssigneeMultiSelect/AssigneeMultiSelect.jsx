@@ -99,13 +99,18 @@ function AssigneeMultiSelect({
   disabled = false,
   error = "",
   loading = false,
+  label,
   onChange,
   onRemovalSuccess,
   options = [],
   placeholder = "Asignar responsables...",
+  size = "S",
+  showLeadingIcon = true,
+  showRequiredIndicator = false,
   showTagAvatars = true,
   showDisabledTags = false,
   showAssignmentFeedback = true,
+  wrapTags = false,
   value = [],
 }) {
   const inputId = useId();
@@ -287,7 +292,8 @@ function AssigneeMultiSelect({
           id={inputId}
           inputRef={inputRef}
           type="Tags"
-          size="S"
+          size={size}
+          label={label}
           state={resolvedError ? "Error" : "Default"}
           value={query}
           tags={selectedTags}
@@ -297,11 +303,11 @@ function AssigneeMultiSelect({
           tagGroupPlacement="overlay"
           showTagOptionsOnFocus
           onTagOptionSelect={handleTagOptionSelect}
-          showLabel={false}
+          showLabel={Boolean(label)}
           showHint={Boolean(resolvedError)}
           hintText={resolvedError}
           showLabelInfo={false}
-          showLeftIcon
+          showLeftIcon={showLeadingIcon}
           leftIcon={<AssigneeIcon />}
           showRightIcon={isSaving}
           rightIcon={
@@ -314,6 +320,8 @@ function AssigneeMultiSelect({
           }
           rightIconAriaLabel="Guardando responsables"
           required={false}
+          showRequiredIndicator={showRequiredIndicator}
+          wrapTags={wrapTags}
           disabled={isDisabled}
           placeholder={loading ? "Cargando empleados..." : placeholder}
           className="max-w-none"

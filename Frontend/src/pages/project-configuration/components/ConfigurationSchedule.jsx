@@ -33,7 +33,7 @@ function RemoveRow({ label, onClick }) {
 }
 
 /** Compone entrega, fases y hitos con fechas civiles y progreso derivado de las fases. */
-export function ConfigurationTracking({ errors, form, onChange }) {
+export function ConfigurationTracking({ disabled, errors, form, onChange }) {
   const { stages, milestones } = form;
   return (
     <div className="flex flex-col gap-[16px]">
@@ -58,7 +58,7 @@ export function ConfigurationTracking({ errors, form, onChange }) {
                 <RowInput label={`Fase ${index + 1}`} required maxLength={150} value={stage.name}
                   error={errors[`stages.${index}.name`]} onChange={update("name")} />
                 <ConfigurationSelect label="Estado" value={stage.status} options={STAGE_STATUS_ITEMS}
-                  error={errors[`stages.${index}.status`]} onChange={(event) => update("status")(event.target.value)} />
+                  disabled={disabled} error={errors[`stages.${index}.status`]} onChange={update("status")} />
                 <div className="project-configuration-date-pair">
                   <RowInput label="Inicio estimado" type="date" value={stage.startDate} error={errors[`stages.${index}.startDate`]} onChange={update("startDate")} />
                   <RowInput label="Fin estimado" type="date" value={stage.endDate} error={errors[`stages.${index}.endDate`]} onChange={update("endDate")} />

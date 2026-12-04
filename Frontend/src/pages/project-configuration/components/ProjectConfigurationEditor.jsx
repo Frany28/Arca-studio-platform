@@ -193,15 +193,15 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
   const footer = (
     <footer className="project-configuration-footer mt-[16px] flex flex-wrap justify-end gap-[12px] border-t border-[var(--color-neutral-200)] pt-[16px] max-[479px]:[&>button]:flex-1">
       <Button theme="Primary" type="Outline" size="M" fitContent showLeftIcon={false} showRightIcon={false}
-        disabled={busy} onClick={() => navigate(MANAGE_PROJECTS_PATH)}>Cancelar</Button>
+        className="h-[41px]" disabled={busy} onClick={() => navigate(MANAGE_PROJECTS_PATH)}>Cancelar</Button>
       <Button theme="Primary" type="Solid" size="M" fitContent showLeftIcon={false} showRightIcon={false}
-        htmlType="submit" disabled={busy}>{busy ? "Guardando…" : step === "warranties" ? "Finalizar" : "Guardar y continuar"}</Button>
+        className="h-[41px]" htmlType="submit" disabled={busy}>{busy ? "Guardando…" : step === "warranties" ? "Finalizar" : "Guardar y continuar"}</Button>
     </footer>
   );
   return (
     <div className="flex min-w-0 flex-col">
-      <header className="flex items-start justify-between gap-[8px] sm:items-center">
-        <div className="min-w-0">
+      <header className="project-configuration-header flex items-start justify-between gap-[8px] sm:items-center">
+        <div className="flex min-w-0 flex-col gap-[4px]">
           <AdminPageTitle>Nuevo Proyecto</AdminPageTitle>
           <p className="text-body-1">Modo Edición</p>
         </div>
@@ -227,8 +227,8 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
       {step === "files" ? <ConfigurationFiles projectId={projectId} projectName={saved.general.name} disabled={busy} /> : null}
       <form noValidate aria-labelledby="configuration-section-title" ref={contentRef} onSubmit={submit} aria-busy={busy || undefined}>
         <fieldset disabled={busy} className="min-w-0">
-          {step === "general" ? <ArchitectProjectInformationForm errors={errors} form={forms.general} projectId={projectId} onChange={update} /> : null}
-          {step === "tracking" ? <ConfigurationTracking errors={errors} form={forms.tracking} onChange={update} /> : null}
+          {step === "general" ? <ArchitectProjectInformationForm disabled={busy} errors={errors} form={forms.general} projectId={projectId} onChange={update} /> : null}
+          {step === "tracking" ? <ConfigurationTracking disabled={busy} errors={errors} form={forms.tracking} onChange={update} /> : null}
           {step === "warranties" ? <ConfigurationWarranties errors={errors} rows={forms.warranties} onChange={update} /> : null}
         </fieldset>
         {footer}

@@ -515,14 +515,19 @@ a una intervención independiente de la validación del contrato del riel.
   un panel de menos de 644 px las filas se apilan y los campos ocupan el ancho disponible;
   avatar y selector de tema bajan bajo su texto, y los interruptores de Preferencias se
   quedan en la fila con la descripción (b3) ajustada en varias líneas, como Figma móvil.
-- Nuevo Proyecto usa Figma `3727:618980` (general), `3727:619723` (seguimiento),
+- Nuevo Proyecto usa Figma `3727:619722` (general oscuro, par claro `3727:618980`), `3727:619723` (seguimiento),
   `3727:619726` (archivos), `3727:619728` (garantías) y `3727:620637` (general móvil).
   Sustituye el menú vertical del prototipo por `ProgressStepBase` en cuatro etapas visibles,
   con cabecera «Modo Edición» y acciones en el pie. Los campos generales ocupan hasta tres
   columnas de 320 px y los textos técnicos dos columnas de ancho flexible. El formulario reduce
   a dos columnas con 560 px de espacio real y apila en espacios menores, con 16 px de margen móvil.
-- Información general usa `Input`, el selector de cliente existente de cotizaciones en modo de
-  selección explícita, `AssigneeMultiSelect`, `TextArea` y el buscador de direcciones existente.
+- Información general compone `Input` M, `Label`, `DropdownMenu` y `TextArea`. El selector de cliente
+  reutiliza la búsqueda de cotizaciones en modo explícito. Cliente y responsables usan `Input`
+  Tags M sin avatar ni icono inicial y con un mínimo de 44 px. `wrapTags` permite varias líneas con nombres largos,
+  `showDisabledTags` conserva visible el cliente fijado y `showRequiredIndicator` separa el
+  asterisco visual de la restricción nativa. `DropdownMenu singleSelect` usa opciones de radio,
+  flechas, Inicio/Fin y un panel en portal que se adapta al espacio disponible. Los controles
+  comparten el buscador de direcciones existente.
   Las áreas se expresan en m². Las coordenadas se muestran como latitud y longitud decimales
   editables. Cambiar la dirección borra el par anterior y sus metadatos del proveedor.
 - El alta requiere cliente y nombre normalizado de 3 a 150 caracteres. Para guardar un borrador

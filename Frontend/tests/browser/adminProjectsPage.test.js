@@ -195,12 +195,15 @@ test("Gestión: filtros, selección, paginación, foco y navegación existentes 
 test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de continuar por las etapas", async (context) => {
   const clients = [{ id: 7, name: "María Parra" }];
   const assignees = [{ id: 9, name: "Sofía Tapia", roleCode: "architect", roleName: "Arquitecta" }];
+  const longAssignee = { id: 10, name: "Sebastián Adrián Villanueva de la Fuente", roleCode: "architect", roleName: "Arquitecto" };
   const suffix = "/api/admin/projects/420/configuration";
   const writes = [];
   let configuration;
   const storedFiles = [];
   const page = await openPage(context, {
-    assignees,
+    theme: process.env.ARCA_CONFIGURATION_CAPTURE ? "dark" : "light",
+    viewport: { width: 1440, height: 1050 },
+    assignees: [...assignees, longAssignee],
     onRead(path) {
       if (path === "/api/admin/quotes/clients") return { clients, nextCursor: null };
       if (path === "/api/geoapify/address-suggestions") return { suggestions: [
@@ -259,17 +262,50 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByText("María Parra", { exact: true }).click();
   await page.getByLabel("Responsables del proyecto", { exact: true }).fill("Sofía");
   await page.getByText("Sofía Tapia", { exact: true }).click();
-  await page.getByLabel("Tipo de proyecto").selectOption("advertising_stand");
-  await page.getByLabel("Área general", { exact: true }).fill("0");
+  const people = page.getByLabel("Responsables del proyecto", { exact: true });
+  await people.fill("Sebastián");
+  await people.press("Enter");
+  const remove = page.getByRole("button", { name: `Quitar ${longAssignee.name}`, exact: true });
+  await remove.waitFor();
+  await page.setViewportSize({ width: 360, height: 812 });
+  const chip = await remove.boundingBox();
+  assert.ok(chip.x >= 0 && chip.x + chip.width < 360);
+  await remove.click();
+  await remove.waitFor({ state: "detached" });
+  await page.setViewportSize({ width: 1440, height: 1050 });
+  const projectType = page.getByRole("button", { name: "Tipo de proyecto", exact: true });
+  await projectType.press("ArrowDown");
+  const typeMenu = page.getByRole("menu", { name: "Tipo de proyecto" });
+  await typeMenu.getByRole("menuitemradio", { name: "Residencial" }).waitFor();
+  await page.keyboard.press("Escape");
+  await typeMenu.waitFor({ state: "detached" });
+  assert.equal(await projectType.evaluate((node) => document.activeElement === node), true);
+  await projectType.press("Enter");
+  await typeMenu.getByRole("menuitemradio", { name: "Residencial" }).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await typeMenu.waitFor({ state: "detached" });
+  assert.match(await projectType.textContent(), /Stand publicitario/);
+  const generalArea = page.getByRole("textbox", { name: /^Área general/ });
+  await projectType.press("Enter");
+  await typeMenu.getByRole("menuitemradio", { name: "Stand publicitario" }).focus();
+  await page.keyboard.press("Tab");
+  await typeMenu.waitFor({ state: "detached" });
+  assert.equal(await generalArea.evaluate((node) => document.activeElement === node), true);
+  await generalArea.fill("0");
   await save.click();
-  assert.equal(await page.getByLabel("Área general", { exact: true }).getAttribute("aria-invalid"), "true");
+  assert.equal(await generalArea.getAttribute("aria-invalid"), "true");
   assert.equal(writes.length, 0);
-  await page.getByLabel("Área general", { exact: true }).fill("200,50");
-  await page.getByLabel("Área de construcción", { exact: true }).fill("80");
+  await generalArea.fill("200,50");
+  await page.getByRole("textbox", { name: /^Área de construcción/ }).fill("80");
   await page.getByLabel("Ubicación del proyecto").fill("Calle 78");
   await page.getByRole("option", { name: "Calle 78, Maracaibo" }).click();
   assert.equal(await page.getByLabel("Coordenadas del proyecto").inputValue(), "10.6652778, -71.5958333");
   await page.getByLabel("Zonificación").fill("Sala y cocina");
+  if (process.env.ARCA_CONFIGURATION_CAPTURE) {
+    await setSidebar(page, 1440, false);
+    await page.screenshot({ path: process.env.ARCA_CONFIGURATION_CAPTURE });
+  }
   await page.getByRole("button", { name: "Vista previa", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Vista previa" });
   await preview.getByText(/Casa\s+Lago/).waitFor();
@@ -278,7 +314,7 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await preview.waitFor({ state: "detached" });
   await save.click();
   await page.getByText("Corrige el área general.", { exact: true }).waitFor();
-  assert.equal(await page.getByLabel("Área general", { exact: true }).inputValue(), "200,50");
+  assert.equal(await generalArea.inputValue(), "200,50");
   await save.evaluate((button) => { button.click(); button.click(); });
   await page.waitForURL(`${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=tracking`);
   assert.equal(writes.length, 2, "solo un POST por intento, incluido el rechazado");
@@ -292,6 +328,8 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   );
   await page.getByRole("button", { name: "Información general", exact: true }).click();
   assert.equal(await name.inputValue(), "Casa Lago");
+  assert.equal(await page.getByText("María Parra", { exact: true }).isVisible(), true);
+  assert.equal(await page.getByText("Sofía Tapia", { exact: true }).isVisible(), true);
   await save.click();
   await page.getByRole("button", { name: "Agregar fase" }).click();
   await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");

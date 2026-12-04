@@ -10,11 +10,23 @@ const PORTAL_VIEWPORT_MARGIN = 8;
  * @param {DOMRect} rect - Rectángulo del contenedor del disparador.
  * @param {number} menuHeight - Altura del menú ya renderizado (0 si aún no se midió).
  * @param {number} viewportHeight - Alto visible de la ventana.
- * @returns {{left: number, top: number, width: number, placement: "bottom"|"top"}} Posición del menú.
+ * @param {boolean} [constrainHeight=false] - Limita el panel al espacio visible si no cabe completo.
+ * @returns {{left: number, top: number, width: number, placement: "bottom"|"top", maxHeight?: number}} Posición del menú.
  */
-export function getPortalMenuPosition(rect, menuHeight, viewportHeight) {
+export function getPortalMenuPosition(rect, menuHeight, viewportHeight, constrainHeight = false) {
   const fitsBelow = rect.bottom + menuHeight <= viewportHeight - PORTAL_VIEWPORT_MARGIN;
   const fitsAbove = rect.top - menuHeight >= PORTAL_VIEWPORT_MARGIN;
+  if (constrainHeight) {
+    const below = Math.max(0, viewportHeight - PORTAL_VIEWPORT_MARGIN - rect.bottom);
+    const above = Math.max(0, rect.top - PORTAL_VIEWPORT_MARGIN);
+    const useAbove = !fitsBelow && (fitsAbove || above > below);
+    const maxHeight = useAbove ? above : below;
+    return {
+      left: rect.left, width: rect.width, maxHeight,
+      top: useAbove ? rect.top - Math.min(menuHeight, maxHeight) : rect.bottom,
+      placement: useAbove ? "top" : "bottom",
+    };
+  }
   const placement = fitsBelow || !fitsAbove ? "bottom" : "top";
   return { left: rect.left, top: placement === "bottom" ? rect.bottom : rect.top - menuHeight, width: rect.width, placement };
 }

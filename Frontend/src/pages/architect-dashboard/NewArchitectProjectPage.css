@@ -32,18 +32,31 @@
   max-width: none;
 }
 
+.project-configuration-header .text-heading-3 {
+  line-height: 58px;
+}
+
+.configuration-input-value:not(:placeholder-shown):not(:disabled) {
+  color: var(--color-text-300);
+}
+
+.project-configuration-tag-field [data-input-shell] {
+  min-height: 44px;
+}
+
 .project-configuration-steps {
+  --project-step-gap: 8px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--project-step-gap);
   isolation: isolate;
 }
 
 .project-configuration-steps::before {
   content: "";
   position: absolute;
-  inset-inline: 12.5%;
+  inset-inline: calc((100% - 3 * var(--project-step-gap)) / 8);
   top: 16px;
   z-index: -1;
   height: 2px;
@@ -56,6 +69,19 @@
 }
 
 @container project-configuration (min-width: 560px) {
+  .project-configuration-steps {
+    --project-step-gap: 24px;
+  }
+
+  .project-configuration-steps::before {
+    background: linear-gradient(
+      to right,
+      var(--color-neutral-200) calc(50% - 4px),
+      transparent calc(50% - 4px) calc(50% + 4px),
+      var(--color-neutral-200) calc(50% + 4px)
+    );
+  }
+
   .project-configuration-grid {
     grid-template-columns: repeat(2, minmax(0, 320px));
   }
