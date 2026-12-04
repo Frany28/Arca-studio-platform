@@ -24,10 +24,22 @@ export function ScheduleAddButton({ children, disabled, iconSize = 16, onClick }
   );
 }
 
+/** X-mark lineal de 20 px para las filas de Seguimiento, sin círculo decorativo. */
+function ScheduleXMark() {
+  return (
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none">
+      <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" strokeWidth="1.5"
+        strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Reutiliza el botón del sistema; la variante plain coincide con el x-mark de Figma. */
 export function ScheduleRemoveButton({ label, disabled, onClick, plain = false }) {
   return (
-    <Button theme="Primary" type="Link" size="S" fitContent showText={false}
-      disabled={disabled} showRightIcon={false} iconLeft={plain ? <span aria-hidden="true" className="text-[20px] font-light leading-none">×</span> : <CloseCircle size="18" color="currentColor" />}
+    <Button theme="Primary" type={plain ? "Ghost" : "Link"} size="S" fitContent
+      showText={false} disabled={disabled} showRightIcon={false}
+      iconLeft={plain ? <ScheduleXMark /> : <CloseCircle size="18" color="currentColor" />}
       aria-label={label} onClick={onClick} />
   );
 }
