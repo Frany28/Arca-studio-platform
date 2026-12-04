@@ -1,5 +1,6 @@
 import { query, withTransaction } from "../config/db.js";
 import {
+  areProjectStagesFinished,
   buildRequestReference,
   computeProgressFromStages,
   earliestStageStartDate,
@@ -90,6 +91,7 @@ function toConfiguration(record) {
     name: project.name,
     procedures: project.procedures,
     progress: computeProgressFromStages(stages),
+    trackingCompleted: areProjectStagesFinished(stages),
     projectType: project.project_type,
     providerPlaceId: project.provider_place_id,
     request: buildRequestReference(request),
