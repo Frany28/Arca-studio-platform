@@ -380,6 +380,17 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await save.click();
   await page.getByRole("button", { name: "Agregar Fase" }).click();
   await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
+  const progress = page.getByRole("textbox", { name: "Progreso General del proyecto" });
+  assert.match(await progress.inputValue(), /^0%/);
+  await page.getByRole("button", { name: "Estado", exact: true }).click();
+  await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Finalizado" }).click();
+  assert.match(await progress.inputValue(), /^100%/, "el progreso se calcula al terminar una fase");
+  await page.getByRole("button", { name: "Estado", exact: true }).click();
+  await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Pendiente" }).click();
+  await page.getByRole("button", { name: "Agregar Hito" }).click();
+  await page.getByRole("textbox", { name: /^Hito 1/ }).fill("Revisión inicial");
+  await page.getByRole("button", { name: "Quitar hito 1" }).click();
+  assert.equal(await page.getByRole("textbox", { name: /^Hito 1/ }).count(), 0);
   // El calendario compartido usa el mes visible al abrir; se fija la fecha para que la
   // prueba no dependa del día en que se ejecute.
   await page.clock.setFixedTime(new Date("2026-12-04T12:00:00"));
