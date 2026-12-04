@@ -68,7 +68,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
   const [progressHintOpen, setProgressHintOpen] = useState(false);
   const progress = previewProgress(stages);
   return (
-    <div className="flex min-w-0 flex-col gap-[16px]" data-project-tracking-editor>
+    <div className="project-configuration-section-enter flex min-w-0 flex-col gap-[16px]" data-project-tracking-editor>
       <div className="project-configuration-grid">
         <div className="flex min-w-0 flex-col gap-[8px]">
           <div className="flex min-w-0 items-center gap-[2px]">
