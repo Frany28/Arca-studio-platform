@@ -9,12 +9,13 @@ import { useUnsavedChangesGuard } from "../../../hooks/useUnsavedChangesGuard.js
 import ArchitectProjectInformationForm from "../../architect-dashboard/components/ArchitectProjectInformationForm.jsx";
 import {
   CONFIGURATION_STEPS, describeMissingRequirements, toFieldErrors, toGeneralForm, toGeneralPayload,
-  toTrackingForm, toTrackingPayload, toWarrantiesForm, toWarrantiesPayload, validateGeneralForm,
+  toTrackingForm, toTrackingPayload, toWarrantiesForm, toWarrantiesPayload, validateGeneralForm, validateTrackingForm,
 } from "../utils/projectConfigurationForm.js";
 import ConfigurationFiles from "./ConfigurationFiles.jsx";
 import ConfigurationExitDialog from "./ConfigurationExitDialog.jsx";
 import ConfigurationPreview from "./ConfigurationPreview.jsx";
-import { ConfigurationTracking, ConfigurationWarranties } from "./ConfigurationSchedule.jsx";
+import { ConfigurationWarranties } from "./ConfigurationSchedule.jsx";
+import { ConfigurationTracking } from "./ConfigurationTracking.jsx";
 
 export const NEW_PROJECT_PATH = "/dashboard-arquitecto/nuevo-proyecto";
 const MANAGE_PROJECTS_PATH = "/gestion-proyectos";
@@ -60,7 +61,8 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
   function update(updateValues) {
     setForms((current) => ({ ...current, [step]: step === "warranties" ? updateValues : { ...current[step], ...updateValues } }));
     setErrors((current) => step === "warranties"
-      ? {} : Object.fromEntries(Object.entries(current).filter(([key]) => !Object.hasOwn(updateValues, key))));
+      ? {} : Object.fromEntries(Object.entries(current).filter(([key]) => !Object.keys(updateValues).some((updatedKey) =>
+        key === updatedKey || key.startsWith(`${updatedKey}.`) || (updatedKey === "stages" && key === "estimatedDeliveryDate.beforeStart")))));
   }
 
   function applySaved(section, configuration) {
@@ -142,6 +144,15 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
       const invalid = validateGeneralForm(forms.general, { requireCompletion: true });
       if (Object.keys(invalid).length) {
         setErrors(invalid);
+        focusInvalidField();
+        return;
+      }
+    }
+    if (step === "tracking") {
+      const invalid = validateTrackingForm(forms.tracking);
+      if (Object.keys(invalid).length) {
+        setErrors(invalid);
+        setMessage("Completa los campos obligatorios de Seguimiento antes de continuar.");
         focusInvalidField();
         return;
       }
