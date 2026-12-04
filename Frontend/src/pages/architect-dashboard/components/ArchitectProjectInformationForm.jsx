@@ -3,6 +3,8 @@ import { api } from "../../../api/http.js";
 import AssigneeMultiSelect from "../../../components/ui/AssigneeMultiSelect.jsx";
 import Input from "../../../components/ui/Input/Input.jsx";
 import TextArea from "../../../components/ui/TextArea/TextArea.jsx";
+import Label from "../../../components/ui/Label/Label.jsx";
+import InfoHint from "../../../components/ui/Tooltip/InfoHint.jsx";
 import ProjectLocationSuggestions from "../../../components/ui/ProjectRequestFlow/ProjectLocationSuggestions.jsx";
 import useAddressSuggestions from "../../../hooks/useAddressSuggestions.js";
 import QuoteEntityTagField from "../../admin-services-quotes/quote-editor/components/QuoteEntityTagField.jsx";
@@ -18,6 +20,37 @@ const TECHNICAL_FIELDS = [
   ["conditions", "Condiciones"],
   ["equipment", "Equipo utilizado"],
 ];
+
+const TECHNICAL_FIELD_HELP = Object.freeze({
+  procedures: "Describe los trabajos y métodos previstos para ejecutar el proyecto, por ejemplo: levantamiento, demolición, instalaciones y acabados.",
+  conditions: "Indica las condiciones que pueden influir en la ejecución: acceso al inmueble, horarios permitidos, restricciones del espacio y requisitos de seguridad.",
+  equipment: "Enumera las herramientas, equipos y maquinaria que se utilizarán durante el proyecto, por ejemplo: taladros, andamios o equipos de medición.",
+});
+
+/** Etiqueta y ayuda interactiva; utiliza los mismos componentes que Servicios y Cotizaciones. */
+function ProjectTechnicalField({ disabled, error, fieldKey, label, onChange, value }) {
+  const [hintOpen, setHintOpen] = useState(false);
+  const fieldId = `project-technical-${fieldKey}`;
+  return (
+    <div className="flex min-w-0 flex-col gap-[8px]">
+      <div className="flex min-w-0 items-center gap-[2px]">
+        <Label htmlFor={fieldId} label={label} information={false}
+          required={fieldKey === "zoning"} state={disabled ? "Disabled" : "Default"} />
+        {TECHNICAL_FIELD_HELP[fieldKey] ? (
+          <InfoHint label={`Información sobre ${label.toLowerCase()}`}
+            text={TECHNICAL_FIELD_HELP[fieldKey]} open={hintOpen}
+            onOpenChange={setHintOpen} />
+        ) : null}
+      </div>
+      <TextArea id={fieldId} label={label} showLabel={false} disabled={disabled}
+        className="max-w-none" required={false} showHint={Boolean(error)}
+        state={error ? "Error" : "Default"} hintText={error}
+        placeholder={fieldKey === "zoning" ? ZONING_EXAMPLE : ROOM_EXAMPLE}
+        maxLength={4000} minHeight={100} value={value} onChange={onChange} resize
+        textareaClassName={String(value ?? "").trim() ? "overflow-y-auto" : "overflow-y-hidden"} />
+    </div>
+  );
+}
 
 const toClientTag = (client) => ({ id: client.id, label: client.name });
 
@@ -132,11 +165,9 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
       </div>
       <div className="project-configuration-grid project-configuration-grid--technical border-t border-[var(--color-neutral-200)] pt-[16px]">
         {TECHNICAL_FIELDS.map(([key, label]) => (
-          <TextArea key={key} label={label} disabled={disabled} required={false} showRequiredIndicator={key === "zoning"}
-            showLabelInfo={key !== "zoning"} showHint={Boolean(errors[key])}
-            state={errors[key] ? "Error" : "Default"} hintText={errors[key]} placeholder={key === "zoning" ? ZONING_EXAMPLE : ROOM_EXAMPLE}
-            maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize
-            textareaClassName={String(form[key] ?? "").trim() ? "overflow-y-auto" : "overflow-y-hidden"} />
+          <ProjectTechnicalField key={key} fieldKey={key} label={label}
+            disabled={disabled} error={errors[key]} value={form[key]}
+            onChange={updateText(key)} />
         ))}
       </div>
     </div>
