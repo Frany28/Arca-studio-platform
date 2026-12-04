@@ -391,9 +391,9 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("button", { name: "Estado", exact: true }).click();
   await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Pendiente" }).click();
   await page.getByRole("button", { name: "Agregar Hito" }).click();
-  await page.getByRole("textbox", { name: /^Hito 1/ }).fill("Revisión inicial");
+  await page.getByRole("textbox", { name: "Hito", exact: true }).fill("Revisión inicial");
   await page.getByRole("button", { name: "Quitar hito 1" }).click();
-  assert.equal(await page.getByRole("textbox", { name: /^Hito 1/ }).count(), 0);
+  assert.equal(await page.getByRole("textbox", { name: "Hito", exact: true }).count(), 0);
   await save.click();
   await page.getByText("Completa los campos obligatorios de Seguimiento antes de continuar.", { exact: true }).waitFor();
   assert.match(page.url(), /etapa=tracking$/, "no avanza con fechas obligatorias sin seleccionar");
