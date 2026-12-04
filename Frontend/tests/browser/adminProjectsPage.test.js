@@ -411,6 +411,15 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.clock.setFixedTime(new Date("2026-12-04T12:00:00"));
   await page.getByRole("button", { name: /^Tiempo estimado de fase 1: Indefinido/ }).click();
   const stageDates = page.getByRole("dialog", { name: "Seleccionar intervalo de fechas" });
+  const calendarPosition = await stageDates.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    return { top: bounds.top, bottom: bounds.bottom, left: bounds.left, right: bounds.right,
+      viewportHeight: window.innerHeight, viewportWidth: document.documentElement.clientWidth };
+  });
+  assert.ok(calendarPosition.top >= 0 && calendarPosition.bottom <= calendarPosition.viewportHeight + 1,
+    "el calendario debe estar completamente dentro de la altura visible");
+  assert.ok(calendarPosition.left >= 0 && calendarPosition.right <= calendarPosition.viewportWidth + 1,
+    "el calendario debe estar completamente dentro del ancho visible");
   await stageDates.getByRole("button", { name: "viernes, 4 de diciembre de 2026" }).click();
   await stageDates.getByRole("button", { name: "jueves, 10 de diciembre de 2026" }).click();
   await stageDates.getByRole("button", { name: "Seleccionar" }).click();
