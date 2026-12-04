@@ -3,7 +3,7 @@ import Button from "../../../components/ui/Button/Button.jsx";
 import { getProjectTypeLabel } from "../../../utils/projectTypeDisplay.js";
 import ProjectOverviewHeader from "../../projects/components/ProjectOverviewHeader.jsx";
 import ProjectInfoPanel from "../../projects/panels/ProjectInfoPanel.jsx";
-import { parseArea, parseCoordinates, previewProgress } from "../utils/projectConfigurationForm.js";
+import { parseProjectArea, parseCoordinates, previewProgress } from "../utils/projectConfigurationForm.js";
 
 /** Presenta los datos locales con el encabezado y el panel de información del detalle del proyecto. */
 export default function ConfigurationPreview({ form, tracking, onClose }) {
@@ -18,8 +18,8 @@ export default function ConfigurationPreview({ form, tracking, onClose }) {
     title: form.name.trim() || "Proyecto sin nombre",
     category: form.projectType ? getProjectTypeLabel(form.projectType) : "",
     projectType: form.projectType,
-    generalArea: parseArea(form.generalArea) || null,
-    constructionArea: parseArea(form.constructionArea) || null,
+    generalArea: parseProjectArea(form.generalArea, form.generalAreaUnit) || null,
+    constructionArea: parseProjectArea(form.constructionArea, form.constructionAreaUnit) || null,
     areaUnit: "m²",
     location: form.location,
     locationCoordinates: coordinates?.latitude != null ? coordinates : null,
