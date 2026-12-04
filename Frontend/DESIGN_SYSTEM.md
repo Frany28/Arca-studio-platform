@@ -494,6 +494,15 @@ ancho fijo de los formularios, no los tokens del sidebar. La comparación a 1024
 espacio disponible modifica la magnitud de un problema previo. Su corrección corresponde
 a una intervención independiente de la validación del contrato del riel.
 
+### Seguimiento de Nuevo Proyecto (Figma 3727:619723)
+
+- Reutiliza `ConfigurationTracking` dentro de `ProjectConfigurationEditor`. No crea otra ruta ni servicios de API: `PUT /admin/projects/:id/configuration/tracking` persiste fechas, fases e hitos existentes.
+- `Input` presenta el porcentaje calculado por `previewProgress`; `InfoHint` explica que depende de las fases finalizadas. No puede editarse directamente.
+- `DateRangeField` es el calendario compartido de Cotizaciones: `single` para la fecha de entrega e hitos, `range` para el tiempo estimado de cada fase. `align="end"` y `monthsShown={1}` mantienen el panel dentro de columnas estrechas; sin fechas muestra «Indefinido».
+- `ConfigurationSelect` representa el estado de cada fase y `Button` sus acciones Agregar/Quitar. Se conservan claves estables por fila y el formulario no recrea el proyecto al navegar.
+- Las filas nuevas usan `project-configuration-row-enter` (180 ms, entrada suave). Respeta `prefers-reduced-motion`. El grid pasa de 3 a 2 y 1 columnas mediante container queries, sin afectar las demás etapas.
+- Las fechas viajan como `YYYY-MM-DD` y los campos de fase no alteran el contrato del backend; el campo «Indefinido» equivale a `null`, no a un valor ficticio.
+
 ### Formularios de Configuración y Nuevo proyecto
 
 - La composición responsive depende del espacio disponible tras el riel y el padding,
