@@ -15,7 +15,7 @@ function ProjectDateField({ disabled, error, label, onChange, range = false, req
     : { from: value || null, to: value || null };
   const hasDate = Boolean(dates.from);
   return (
-    <div className="flex min-w-0 flex-col gap-[8px]">
+    <div className="group/date relative flex min-w-0 flex-col gap-[8px]">
       <Label label={label} required={required} information={false} state={disabled ? "Disabled" : "Default"} />
       <DateRangeField align="end" monthsShown={1} aria-label={label} disabled={disabled} invalid={Boolean(error)}
         className="min-w-0" placeholder="Indefinido"
@@ -24,9 +24,10 @@ function ProjectDateField({ disabled, error, label, onChange, range = false, req
           ? { from: selected.from, to: selected.to }
           : selected.from)} />
       {hasDate && !disabled ? (
-        <button type="button" className="self-start text-body-4 text-[var(--color-text-200)] underline-offset-2 transition-colors hover:underline focus-visible:outline-2 motion-reduce:transition-none"
+        <button type="button" aria-label={`Quitar ${label.toLowerCase()}`}
+          className="absolute right-[40px] top-[30px] z-[2] flex size-[28px] items-center justify-center rounded-[var(--radius-2)] bg-[var(--color-neutral-100)] text-[var(--color-text-100)] opacity-0 transition-[opacity,color] duration-150 hover:text-[var(--color-text-300)] focus-visible:opacity-100 focus-visible:outline-2 group-hover/date:opacity-100 motion-reduce:transition-none"
           onClick={() => onChange(range ? { from: null, to: null } : null)}>
-          Quitar fecha
+          <span aria-hidden="true" className="text-[20px] leading-none">×</span>
         </button>
       ) : null}
       {error ? <p role="alert" className="text-body-4 text-[var(--color-danger-100)]">{error}</p> : null}
