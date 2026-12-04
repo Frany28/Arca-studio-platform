@@ -393,7 +393,9 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("button", { name: "Agregar Fase" }).click();
   assert.equal(await page.getByRole("button", { name: "Quitar fase 2" }).count(), 1,
     "solo las fases adicionales presentan el x-mark");
-  assert.match(await progress.inputValue(), /^50%/, "agregar una fase recalcula el avance");
+  assert.match(await progress.inputValue(), /^100%/, "una fila vacía todavía no cuenta como fase");
+  await page.getByRole("textbox", { name: /^Fase 2/ }).fill("Ejecución");
+  assert.match(await progress.inputValue(), /^50%/, "agregar una fase planificada recalcula el avance");
   await page.getByRole("button", { name: "Quitar fase 2" }).click();
   assert.equal(await page.getByRole("textbox", { name: /^Fase 2/ }).count(), 0);
   assert.match(await progress.inputValue(), /^100%/, "quitar la fase devuelve el avance correcto");
@@ -404,7 +406,7 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("button", { name: "Quitar hito 1" }).click();
   assert.equal(await page.getByRole("textbox", { name: "Hito 1", exact: true }).count(), 0);
   await save.click();
-  await page.getByText("Completa los campos obligatorios de Seguimiento antes de continuar.", { exact: true }).waitFor();
+  await page.getByText("Revisa los campos señalados en Seguimiento antes de continuar.", { exact: true }).waitFor();
   assert.match(page.url(), /etapa=tracking$/, "no avanza con fechas obligatorias sin seleccionar");
   // El calendario compartido usa el mes visible al abrir; se fija la fecha para que la
   // prueba no dependa del día en que se ejecute.
@@ -457,6 +459,52 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
     "/api/admin/projects/drafts", "/api/admin/projects/drafts",
     `${suffix}/general`, `${suffix}/tracking`, `${suffix}/files`, `${suffix}/warranties`, `${suffix}/finalize`,
   ]);
+});
+
+test("Seguimiento: el avance manual se valida, guarda y recalcula con las fases planificadas", async (context) => {
+  const endpoint = "/api/admin/projects/420/configuration";
+  const trackingUrl = `${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=tracking`;
+  const draft = { ...PROJECTS[0], id: 420, name: "Casa en borrador", status: "draft" };
+  let configuration = {
+    ...draft, editable: true, clientId: draft.client.id, milestones: [], warranties: [],
+    stages: ["Diseño", "Obra", "Entrega"].map((name, index) => ({
+      id: index + 1, name, status: index === 0 ? "in_process" : "pending",
+      progress: null, startDate: "2026-12-04", endDate: "2026-12-10",
+    })),
+  };
+  const writes = [];
+  const page = await openPage(context, {
+    viewport: { width: 375, height: 812 },
+    onRead: (path) => {
+      if (path === endpoint) return { configuration };
+      if (path === `${endpoint}/files`) return { files: [], folders: [] };
+    },
+    onMutation({ pathname, body }) {
+      assert.equal(pathname, `${endpoint}/tracking`);
+      writes.push(body);
+      configuration = { ...configuration, ...body };
+      return { json: { configuration } };
+    },
+  });
+  await page.goto(trackingUrl);
+  const overallProgress = page.getByRole("textbox", { name: "Progreso General del proyecto" });
+  const stageProgress = page.getByRole("spinbutton", { name: "Avance (%)" });
+  const save = page.getByRole("button", { name: "Guardar y continuar" });
+  assert.equal(await overallProgress.inputValue(), "17% de avance");
+  await stageProgress.fill("101");
+  await save.click();
+  assert.equal(await stageProgress.getAttribute("aria-invalid"), "true");
+  assert.equal(writes.length, 0);
+
+  await stageProgress.fill("60");
+  assert.equal(await overallProgress.inputValue(), "20% de avance");
+  await save.click();
+  await page.waitForURL(/etapa=files$/);
+  assert.equal(writes[0].stages[0].progress, 60);
+  await page.goto(trackingUrl);
+  assert.equal(await stageProgress.inputValue(), "60");
+  await page.getByRole("button", { name: "Quitar fase 3" }).click();
+  assert.equal(await overallProgress.inputValue(), "30% de avance");
 });
 
 test("Gestión: carga, vacío y error conservan su contexto y acción de reintento", async (context) => {

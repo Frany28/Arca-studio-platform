@@ -73,7 +73,7 @@ export async function findProjectConfiguration(projectId, executor = { query }) 
       [projectId],
     ),
     executor.query(
-      `select id, name, status, to_char(start_date, 'YYYY-MM-DD') as start_date,
+      `select id, name, status, progress, to_char(start_date, 'YYYY-MM-DD') as start_date,
          to_char(end_date, 'YYYY-MM-DD') as end_date, sort_order from public.project_stages
        where project_id = $1 and deleted_at is null order by sort_order, id`,
       [projectId],
@@ -121,6 +121,7 @@ export async function findProjectConfiguration(projectId, executor = { query }) 
       endDate: row.end_date,
       id: Number(row.id),
       name: row.name,
+      progress: row.progress,
       startDate: row.start_date,
       status: row.status,
     })),
@@ -213,7 +214,8 @@ export async function replaceConfigurationAssignees(client, { assignedBy, assign
  */
 export async function lockActiveTrackingRows(client, projectId) {
   const stages = await client.query(
-    `select id from public.project_stages where project_id = $1 and deleted_at is null order by sort_order, id for update`,
+    `select id, progress from public.project_stages
+     where project_id = $1 and deleted_at is null order by sort_order, id for update`,
     [projectId],
   );
   const milestones = await client.query(
@@ -223,12 +225,12 @@ export async function lockActiveTrackingRows(client, projectId) {
   );
   return {
     milestones: milestones.rows.map((row) => ({ id: Number(row.id), stageId: toNumberOrNull(row.stage_id) })),
-    stages: stages.rows.map((row) => ({ id: Number(row.id) })),
+    stages: stages.rows.map((row) => ({ id: Number(row.id), progress: row.progress })),
   };
 }
 
 /**
- * Actualiza una fase identificada del mismo proyecto y mantiene su fecha de finalización real.
+ * Actualiza una fase identificada del mismo proyecto con el avance manual ya resuelto.
  * `completed_at` se fija al entrar en finished, se conserva mientras siga finished y se limpia al salir.
  *
  * @param {import("pg").PoolClient} client - Cliente transaccional.
@@ -239,15 +241,17 @@ export async function updateTrackingStage(client, { projectId, stage }) {
   await client.query(
     `update public.project_stages
      set name = $3, status = $4::public.project_status, sort_order = $5, start_date = $6, end_date = $7,
+       progress = $8,
        completed_at = case when $4 = 'finished' then coalesce(completed_at, now()) else null end,
        updated_at = now()
      where id = $1 and project_id = $2 and deleted_at is null`,
-    [stage.id, projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate],
+    [stage.id, projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate, stage.progress],
   );
 }
 
 /**
- * Inserta una fase nueva del proyecto con el orden enviado y su estado inicial validado.
+ * Inserta una fase nueva con el orden enviado, el estado validado y su avance manual opcional.
+ * Asigna la fecha de finalización cuando se crea con estado finalizado.
  *
  * @param {import("pg").PoolClient} client - Cliente transaccional.
  * @param {{projectId: number, stage: object}} params - Proyecto y fase nueva.
@@ -255,9 +259,9 @@ export async function updateTrackingStage(client, { projectId, stage }) {
  */
 export async function insertTrackingStage(client, { projectId, stage }) {
   await client.query(
-    `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, completed_at)
-     values ($1, $2, $3::public.project_status, $4, $5, $6, case when $3 = 'finished' then now() else null end)`,
-    [projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate],
+    `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, progress, completed_at)
+     values ($1, $2, $3::public.project_status, $4, $5, $6, $7, case when $3 = 'finished' then now() else null end)`,
+    [projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate, stage.progress ?? null],
   );
 }
 

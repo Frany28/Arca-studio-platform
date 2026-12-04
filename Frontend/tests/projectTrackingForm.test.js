@@ -81,3 +81,25 @@ test("la vista previa nunca indica 100 % si queda una fase pendiente", () => {
   assert.equal(previewProgress(stages), 99);
   assert.equal(previewProgress([]), 0);
 });
+
+test("el avance manual se recupera, se valida y recalcula al editar las fases", () => {
+  const stages = toTrackingForm({
+    stages: [
+      stage({ id: 1, status: "in_process", progress: 60 }),
+      stage({ id: 2, name: "Ejecución" }),
+      stage({ id: 3, name: "Entrega" }),
+    ],
+  }).stages;
+  const form = tracking({ stages });
+  assert.deepEqual(validateTrackingForm(form), {});
+  assert.equal(previewProgress(stages), 20);
+  assert.equal(previewProgress(stages.slice(0, 2)), 30);
+  stages[0].progress = "0";
+  assert.equal(toTrackingPayload(form).stages[0].progress, 0);
+  assert.equal(previewProgress(stages), 0);
+  stages[0].progress = "";
+  assert.equal(toTrackingPayload(form).stages[0].progress, null);
+  assert.equal(previewProgress(stages), 17);
+  stages[0].progress = "101";
+  assert.ok(validateTrackingForm(form)["stages.0.progress"]);
+});

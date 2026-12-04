@@ -1,3 +1,5 @@
+import { computeProgressFromStages } from "../domain/projectConfiguration.js";
+import { PROJECT_STATUS } from "../domain/projectStatus.js";
 import { planTrackingSave } from "../domain/projectTrackingSave.js";
 import { ValidationError } from "../errors/appError.js";
 import {
@@ -20,14 +22,13 @@ const IDENTITY_MESSAGES = Object.freeze({
 
 /**
  * Aplica el guardado estable de Seguimiento dentro de la transacción del proyecto bloqueado.
- * Actualiza por id, inserta filas nuevas y retira las omitidas conservando identidades y relaciones.
+ * Conserva identidades y relaciones y calcula el porcentaje con los avances que quedan guardados.
  *
  * @param {import("pg").PoolClient} client - Cliente de la transacción.
  * @param {object} input - Seguimiento validado y valores definitivos calculados por el servidor.
  * @param {string|null} input.estimatedDeliveryDate - Entrega civil opcional.
  * @param {object[]} input.milestones - Hitos en el orden de la pantalla.
  * @param {number} input.previousProgress - Progreso bloqueado antes del guardado.
- * @param {number} input.progress - Progreso calculado desde las fases enviadas.
  * @param {number} input.projectId - Proyecto bloqueado.
  * @param {object[]} input.stages - Fases en el orden de la pantalla.
  * @param {number} input.updatedBy - Administrador que realiza el cambio.
@@ -35,7 +36,7 @@ const IDENTITY_MESSAGES = Object.freeze({
  * @throws {ValidationError} Si un id es ajeno, retirado, inválido, repetido o rompería una relación.
  */
 export async function saveStableProjectTracking(client, {
-  estimatedDeliveryDate, milestones, previousProgress, progress, projectId, stages, updatedBy,
+  estimatedDeliveryDate, milestones, previousProgress, projectId, stages, updatedBy,
 }) {
   const existing = await lockActiveTrackingRows(client, projectId);
   const plan = planTrackingSave({
@@ -49,7 +50,15 @@ export async function saveStableProjectTracking(client, {
       [`body.${plan.collection}.${plan.index}.${plan.field}`]: IDENTITY_MESSAGES[plan.reason] || "La identidad no es válida.",
     });
   }
-  for (const stage of plan.stages.updates) await updateTrackingStage(client, { projectId, stage });
+  // Al omitir progress se conserva el valor guardado; null devuelve la fase a la estimación.
+  const previousStageProgress = new Map(existing.stages.map((stage) => [stage.id, stage.progress]));
+  const updatedStages = plan.stages.updates.map((stage) => ({
+    ...stage,
+    progress: stage.status === PROJECT_STATUS.IN_PROCESS
+      ? (stage.progress === undefined ? previousStageProgress.get(stage.id) : stage.progress)
+      : null,
+  }));
+  for (const stage of updatedStages) await updateTrackingStage(client, { projectId, stage });
   for (const stage of plan.stages.inserts) await insertTrackingStage(client, { projectId, stage });
   for (const milestone of plan.milestones.updates) await updateTrackingMilestone(client, { milestone, projectId });
   for (const milestone of plan.milestones.inserts) await insertTrackingMilestone(client, { milestone, projectId });
@@ -59,7 +68,7 @@ export async function saveStableProjectTracking(client, {
   await updateTrackingSummary(client, {
     estimatedDeliveryDate,
     previousProgress,
-    progress,
+    progress: computeProgressFromStages([...updatedStages, ...plan.stages.inserts]),
     projectId,
     updatedBy,
   });

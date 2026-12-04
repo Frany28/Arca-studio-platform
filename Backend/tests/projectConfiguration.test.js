@@ -103,7 +103,10 @@ test("el progreso se calcula de las fases reales y la fecha de inicio es la prim
   assert.equal(computeProgressFromStages([]), 0);
   assert.equal(computeProgressFromStages([{ status: "pending" }, { status: "pending" }]), 0);
   assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "pending" }]), 50);
-  assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "in_process" }, { status: "pending" }]), 33);
+  assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "in_process" }, { status: "pending" }]), 50);
+  assert.equal(computeProgressFromStages([{ status: "in_process", progress: 60 }, { status: "pending" }, { status: "pending" }]), 20);
+  assert.equal(computeProgressFromStages([{ status: "in_process", progress: 0 }]), 0);
+  assert.equal(computeProgressFromStages([{ status: "in_process", progress: 100 }]), 99);
   assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "finished" }]), 100);
   assert.equal(computeProgressFromStages([{ status: "finished" }]), 100, "eliminar una fase recalcula el denominador");
   assert.equal(computeProgressFromStages([{ status: "pending" }]), 0, "volver de finalizada a pendiente revierte el avance");
@@ -143,6 +146,22 @@ test("los esquemas admiten guardados parciales y rechazan fechas incoherentes", 
     body: { warranties: [{ code: "A", endDate: "2026-01-01", model: "M", product: "P", serviceDate: "2026-02-01", startDate: "2025-01-01" }] },
     params: { projectId: 7 },
   }).success, false, "inicio ≤ servicio ≤ fin");
+});
+
+test("Seguimiento valida el avance manual de cada fase", () => {
+  const parseStage = (overrides) => projectTrackingConfigurationSchema.safeParse({
+    body: { estimatedDeliveryDate: null, milestones: [], stages: [
+      { endDate: null, name: "Fase", startDate: null, status: "in_process", ...overrides },
+    ] },
+    params: { projectId: 7 },
+  });
+  for (const progress of [undefined, null, 0, 60, 100]) {
+    assert.equal(parseStage({ progress }).success, true);
+  }
+  for (const progress of [-1, 101, 20.5, "60"]) {
+    assert.deepEqual(parseStage({ progress }).error.issues[0].path, ["body", "stages", 0, "progress"]);
+  }
+  assert.equal(parseStage({ status: "pending", progress: 60 }).success, false);
 });
 
 test("la aprobación crea un draft y no copia responsables (contrato del repositorio)", () => {

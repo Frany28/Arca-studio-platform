@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { findTrackingDateErrors, isConfigurationDate, PROJECT_CONFIGURATION_LIMITS, PROJECT_STAGE_STATUSES } from "../domain/projectConfiguration.js";
+import { findTrackingDateErrors, isConfigurationDate, isProjectStageProgress, PROJECT_CONFIGURATION_LIMITS, PROJECT_STAGE_STATUSES, STAGE_PROGRESS_ERROR } from "../domain/projectConfiguration.js";
+import { PROJECT_STATUS } from "../domain/projectStatus.js";
 
 const positiveId = z.coerce.number().int().positive();
 const isoDate = z.string().refine(isConfigurationDate, "Usa una fecha válida (AAAA-MM-DD).");
@@ -63,9 +64,13 @@ const stageSchema = z.object({
   endDate: isoDate.nullable(),
   id: positiveId.optional(),
   name: z.string().trim().min(1, "Escribe el nombre de la fase.").max(150),
+  progress: z.number().refine(isProjectStageProgress, STAGE_PROGRESS_ERROR).nullish(),
   startDate: isoDate.nullable(),
   status: z.enum(PROJECT_STAGE_STATUSES),
-}).strict();
+}).strict().refine((stage) => stage.progress == null || stage.status === PROJECT_STATUS.IN_PROCESS, {
+  message: "El avance manual solo se puede indicar para fases en proceso.",
+  path: ["progress"],
+});
 
 /**
  * Adapta los errores compartidos de seguimiento a las rutas de validación de Zod.

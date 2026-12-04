@@ -774,7 +774,7 @@ test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando i
       { dueDate: "2027-03-20", title: "Visita nueva" },
     ],
     stages: [
-      { endDate: "2027-02-02", id: design.id, name: "Diseño actualizado", startDate: "2027-01-01", status: "pending" },
+      { endDate: "2027-02-02", id: design.id, name: "Diseño actualizado", startDate: "2027-01-01", status: "in_process", progress: 0 },
       { endDate: "2027-03-25", name: "Instalación", startDate: "2027-03-01", status: "finished" },
     ],
   };
@@ -783,6 +783,7 @@ test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando i
   const reopened = (await api(path, { headers })).body.configuration;
   assert.equal(reopened.estimatedDeliveryDate, null);
   assert.equal(reopened.progress, 50);
+  assert.equal(reopened.stages[0].progress, 0, "recupera el avance manual tras reabrir");
   assert.equal(reopened.stages[0].id, design.id, "editar conserva el id de la fase");
   assert.equal(reopened.milestones[0].id, secondByDate.id, "editar conserva el id del hito");
   assert.equal(reopened.milestones[0].stageId, design.id, "editar conserva la asociación");
@@ -802,6 +803,8 @@ test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando i
     stages: reopened.stages.map(({ endDate, id, name, startDate, status }) => ({ endDate, id, name, startDate, status })),
   }, headers, method: "PUT" });
   assert.equal(repeated.status, 200, JSON.stringify(repeated.body));
+  assert.equal(repeated.body.configuration.stages[0].progress, 0, "un guardado anterior al campo conserva el valor");
+  assert.equal(repeated.body.configuration.progress, 50);
   assert.deepEqual(repeated.body.configuration.stages.map((row) => row.id), reopened.stages.map((row) => row.id));
   assert.deepEqual(repeated.body.configuration.milestones.map((row) => row.id), reopened.milestones.map((row) => row.id));
 
@@ -833,6 +836,7 @@ test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando i
   assert.equal((await api(`${path}/tracking`, { body, headers, method: "PUT" })).status, 200);
   const afterReopen = (await api(path, { headers })).body.configuration;
   assert.equal(afterReopen.progress, 0);
+  assert.equal(afterReopen.stages[0].progress, null, "volver a pendiente limpia el avance manual");
   assert.equal(afterReopen.estimatedDeliveryDate, body.estimatedDeliveryDate);
   assert.deepEqual(afterReopen.stages.map((row) => row.id), body.stages.map((row) => row.id));
   assert.deepEqual(afterReopen.milestones.map((row) => row.id), body.milestones.map((row) => row.id));

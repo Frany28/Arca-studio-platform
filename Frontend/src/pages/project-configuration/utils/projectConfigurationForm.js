@@ -1,5 +1,6 @@
 import { describeProjectNameError, normalizeProjectName } from "../../../../../Backend/src/domain/projectName.js";
-import { computeProgressFromStages, PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { computeProgressFromStages, isProjectStageProgress, PROJECT_CONFIGURATION_LIMITS, STAGE_PROGRESS_ERROR } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { PROJECT_STATUS } from "../../../../../Backend/src/domain/projectStatus.js";
 import { fromDayKey } from "../../../components/ui/DateRangePicker/dateRangeCalendar.js";
 
 // Pasos del formulario «Nuevo Proyecto» (Figma 3727:618978), en el orden del diseño.
@@ -211,10 +212,16 @@ export function toTrackingForm(configuration) {
       id: stage.id,
       key: `s-${stage.id}`,
       name: stage.name,
+      progress: stage.progress ?? "",
       startDate: stage.startDate,
       status: stage.status,
     })),
   };
+}
+
+/** Convierte el campo del formulario a porcentaje manual o a null si se dejó vacío. */
+function parseStageProgress(value) {
+  return value == null || value === "" ? null : Number(value);
 }
 
 /**
@@ -235,11 +242,13 @@ export function toTrackingPayload(form) {
         title: milestone.title.trim(),
       })),
     stages: form.stages
-      .filter((stage) => stage.name.trim() || stage.startDate || stage.endDate)
+      .filter((stage) => stage.name.trim() || stage.startDate || stage.endDate
+        || (stage.status === PROJECT_STATUS.IN_PROCESS && parseStageProgress(stage.progress) !== null))
       .map((stage) => ({
         ...(Number.isInteger(Number(stage.id)) && Number(stage.id) > 0 ? { id: Number(stage.id) } : {}),
         endDate: stage.endDate || null,
         name: stage.name.trim(),
+        ...(stage.status === PROJECT_STATUS.IN_PROCESS ? { progress: parseStageProgress(stage.progress) } : {}),
         startDate: stage.startDate || null,
         status: stage.status,
       })),
@@ -276,6 +285,10 @@ export function validateTrackingForm(form) {
     if (!STAGE_STATUS_ITEMS.some((item) => item.id === stage.status)) {
       errors[`${prefix}.status`] = "Selecciona un estado válido.";
     }
+    const progress = parseStageProgress(stage.progress);
+    if (stage.status === PROJECT_STATUS.IN_PROCESS && progress !== null && !isProjectStageProgress(progress)) {
+      errors[`${prefix}.progress`] = STAGE_PROGRESS_ERROR;
+    }
     for (const field of ["startDate", "endDate"]) {
       if (!isValidDay(stage[field])) errors[`${prefix}.${field}`] = "Selecciona una fecha válida.";
     }
@@ -306,15 +319,16 @@ export function validateTrackingForm(form) {
 }
 
 /**
- * Progreso que mostrará el campo calculado: porcentaje entero de fases finalizadas, la misma
- * regla del backend (`computeProgressFromStages`), solo para la vista previa antes de guardar.
+ * Muestra el promedio de avance de las fases con nombre usando la misma regla que el servidor.
+ * Las filas sin nombre todavía no forman parte del plan de trabajo.
  *
- * @param {Array<{status: string}>} stages - Fases del formulario.
+ * @param {Array<{name: string, status: string, progress?: string|number}>} stages - Fases del formulario.
  * @returns {number} Progreso 0–100.
  */
 export function previewProgress(stages) {
-  // Solo cuentan las filas que se guardarán; se comparte el cálculo oficial del servidor.
-  return computeProgressFromStages((stages || []).filter((stage) => stage.name?.trim()));
+  return computeProgressFromStages((stages || [])
+    .filter((stage) => stage.name?.trim())
+    .map((stage) => ({ ...stage, progress: parseStageProgress(stage.progress) })));
 }
 
 /**

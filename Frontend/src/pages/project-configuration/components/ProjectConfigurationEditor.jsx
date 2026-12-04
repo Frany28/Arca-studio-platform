@@ -152,7 +152,7 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
       const invalid = validateTrackingForm(forms.tracking);
       if (Object.keys(invalid).length) {
         setErrors(invalid);
-        setMessage("Completa los campos obligatorios de Seguimiento antes de continuar.");
+        setMessage("Revisa los campos señalados en Seguimiento antes de continuar.");
         focusInvalidField();
         return;
       }

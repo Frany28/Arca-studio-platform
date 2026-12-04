@@ -8,6 +8,9 @@ export const PROJECT_STAGE_STATUSES = Object.freeze([
   PROJECT_STATUS.FINISHED,
 ]);
 
+export const DEFAULT_IN_PROCESS_STAGE_PROGRESS = 50;
+export const STAGE_PROGRESS_ERROR = "Ingresa un porcentaje entero entre 0 y 100.";
+
 export const PROJECT_CONFIGURATION_LIMITS = Object.freeze({
   maxAssignees: 20,
   maxMilestones: 50,
@@ -65,20 +68,35 @@ export function buildRequestReference(request) {
 }
 
 /**
- * Calcula el avance por fases de igual peso y reserva el 100 % para la finalización real.
- * Con una o más fases incompletas nunca devuelve 100 por redondeo, incluso al tener
- * centenares de fases. El cero representa ausencia de fases o ninguna finalizada.
+ * Comprueba que un avance manual se pueda guardar como porcentaje entero de una fase.
+ * Un valor ausente se trata por separado como una estimación automática.
  *
- * @param {Array<{status: string}>} stages - Fases vigentes del proyecto.
+ * @param {unknown} value - Porcentaje manual de la fase.
+ * @returns {boolean} Si es un entero entre 0 y 100.
+ */
+export function isProjectStageProgress(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 100;
+}
+
+/**
+ * Promedia el avance de las fases vigentes con el mismo peso para cada una.
+ * Estima al 50 % una fase en proceso sin avance manual y reserva el 100 % para todas finalizadas.
+ *
+ * @param {Array<{status: string, progress?: number|null}>} stages - Fases vigentes del proyecto.
  * @returns {number} Progreso entero de 0 a 100.
  */
 export function computeProgressFromStages(stages) {
   const list = Array.isArray(stages) ? stages : [];
   if (!list.length) return 0;
-  const finished = list.filter((stage) => stage.status === PROJECT_STATUS.FINISHED).length;
-  if (finished === 0) return 0;
-  if (finished === list.length) return 100;
-  return Math.max(1, Math.min(99, Math.round((finished / list.length) * 100)));
+  if (areProjectStagesFinished(list)) return 100;
+  let total = 0;
+  for (const stage of list) {
+    if (stage.status === PROJECT_STATUS.FINISHED) total += 100;
+    if (stage.status === PROJECT_STATUS.IN_PROCESS) {
+      total += isProjectStageProgress(stage.progress) ? stage.progress : DEFAULT_IN_PROCESS_STAGE_PROGRESS;
+    }
+  }
+  return total === 0 ? 0 : Math.max(1, Math.min(99, Math.round(total / list.length)));
 }
 
 /**

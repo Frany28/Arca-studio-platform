@@ -4,7 +4,8 @@ import Input from "../../../components/ui/Input/Input.jsx";
 import Label from "../../../components/ui/Label/Label.jsx";
 import DateRangeField from "../../../components/ui/DateRangePicker/DateRangeField.jsx";
 import InfoHint from "../../../components/ui/Tooltip/InfoHint.jsx";
-import { PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { DEFAULT_IN_PROCESS_STAGE_PROGRESS, PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { PROJECT_STATUS } from "../../../../../Backend/src/domain/projectStatus.js";
 import { configurationFieldProps, previewProgress, STAGE_STATUS_ITEMS } from "../utils/projectConfigurationForm.js";
 import { ConfigurationSelect } from "./ConfigurationFields.jsx";
 import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton, updateScheduleRow } from "./ConfigurationScheduleControls.jsx";
@@ -49,11 +50,11 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
           <div className="flex min-w-0 items-center gap-[2px]">
             <Label label="Progreso General del proyecto" required={false} information={false} />
             <InfoHint label="Información sobre el progreso general del proyecto"
-              text="Cada fase tiene el mismo peso. El progreso llega al 100 % únicamente cuando todas las fases están finalizadas; sin fases, permanece en 0 %."
+              text={`Promedio del avance de las fases planificadas. Las pendientes cuentan como 0 %, las finalizadas como 100 % y las fases en proceso sin valor manual como ${DEFAULT_IN_PROCESS_STAGE_PROGRESS} %. El total puede variar al agregar o quitar fases.`}
               open={progressHintOpen} onOpenChange={setProgressHintOpen} />
           </div>
           <Input {...configurationFieldProps("Progreso General del proyecto")}
-            showLabel={false} value={`${progress}% del proyecto finalizado`} readOnly aria-label="Progreso General del proyecto" />
+            showLabel={false} value={`${progress}% de avance`} readOnly aria-label="Progreso General del proyecto" />
         </div>
         <ProjectDateField label="Fecha de entrega estimada" disabled={disabled}
           value={form.estimatedDeliveryDate} error={errors.estimatedDeliveryDate || errors["estimatedDeliveryDate.beforeStart"]}
@@ -64,7 +65,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-stages-title" className="text-heading-8 text-[var(--color-text-200)]">Fases del Proyecto</h2>
           <ScheduleAddButton iconSize={20} disabled={!canAddStage} onClick={() => onChange({ stages: [...stages, {
-            key: crypto.randomUUID(), name: "", status: "pending", startDate: null, endDate: null,
+            key: crypto.randomUUID(), name: "", status: "pending", startDate: null, endDate: null, progress: "",
           }] })}>Agregar Fase</ScheduleAddButton>
         </div>
         {errors.stages || errors["stages.incomplete"] ? (
@@ -96,6 +97,13 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
                         ...row, startDate: from, endDate: to,
                       } : row),
                     })} />
+                  {stage.status === PROJECT_STATUS.IN_PROCESS ? (
+                    <ScheduleInput label="Avance (%)" name={`stages.${index}.progress`} type="number"
+                      min={0} max={100} step={1} inputMode="numeric"
+                      placeholder={String(DEFAULT_IN_PROCESS_STAGE_PROGRESS)}
+                      disabled={disabled} value={stage.progress}
+                      error={errors[`stages.${index}.progress`]} onChange={update("progress")} />
+                  ) : null}
                 </div>
                 {index > 0 ? (
                   <div className="absolute right-0 top-0">

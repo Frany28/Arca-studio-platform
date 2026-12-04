@@ -29,6 +29,7 @@ import {
   renameProjectFolder,
   replaceConfigurationAssignees,
   updateProjectGeneralConfiguration,
+  updateTrackingSummary,
 } from "../repositories/projectConfigurationRepository.js";
 import { evaluateFolderOperation } from "../domain/projectFolderCatalog.js";
 import { assertWarrantyDocumentMove, saveStableProjectWarranties } from "./projectWarrantyService.js";
@@ -176,7 +177,7 @@ async function persistGeneralConfiguration(client, { payload, projectId, user, f
 
 /**
  * Guarda «Seguimiento»: fases, hitos y entrega estimada, y recalcula el progreso desde las fases.
- * Valida fechas civiles y su coherencia antes de escribir, con el proyecto bloqueado.
+ * Valida fechas civiles antes de escribir y guarda el avance de las fases con el proyecto bloqueado.
  *
  * @param {{payload: object, projectId: number, user: {id: number}}} params - Datos validados.
  * @returns {Promise<object>} Configuración actualizada.
@@ -194,7 +195,6 @@ export async function saveProjectTrackingConfiguration({ payload, projectId, use
       estimatedDeliveryDate: payload.estimatedDeliveryDate,
       milestones: payload.milestones,
       previousProgress: project.progress,
-      progress: computeProgressFromStages(payload.stages),
       projectId,
       stages: payload.stages,
       updatedBy: user.id,
@@ -220,7 +220,7 @@ export async function saveProjectWarrantiesConfiguration({ payload, projectId, u
 /**
  * Confirma «Finalizar configuración»: con el proyecto bloqueado comprueba que sigue en draft y que
  * los requisitos y fechas guardadas son válidos; entonces lo pasa a pending con la fecha de
- * inicio de su primera fase, registra historial y auditoría y notifica al cliente. Es la única vía
+ * inicio de su primera fase y el progreso vigente, registra historial y auditoría y notifica al cliente. Es la única vía
  * draft → pending; no inicia el proyecto (in_process sigue siendo una acción aparte).
  *
  * @param {{projectId: number, user: {id: number}}} params - Proyecto y administrador.
@@ -228,7 +228,7 @@ export async function saveProjectWarrantiesConfiguration({ payload, projectId, u
  * @throws {ValidationError} Con un campo por requisito pendiente.
  */
 export async function finalizeProjectDraftConfiguration({ projectId, user }) {
-  return writeDraftConfiguration(projectId, async (client) => {
+  return writeDraftConfiguration(projectId, async (client, project) => {
     const current = toConfiguration(await findProjectConfiguration(projectId, client));
     const dateErrors = findTrackingDateErrors(current);
     if (current.missingRequirements.length) {
@@ -238,6 +238,15 @@ export async function finalizeProjectDraftConfiguration({ projectId, user }) {
           MISSING_REQUIREMENT_MESSAGES[code] || dateErrors[code] || "Requerido.",
         ])),
       );
+    }
+    if (current.progress !== project.progress) {
+      await updateTrackingSummary(client, {
+        estimatedDeliveryDate: current.estimatedDeliveryDate,
+        previousProgress: project.progress,
+        progress: current.progress,
+        projectId,
+        updatedBy: user.id,
+      });
     }
     await finalizeProjectConfiguration(client, {
       changedBy: user.id,

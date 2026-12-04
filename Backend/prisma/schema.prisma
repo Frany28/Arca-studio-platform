@@ -513,6 +513,7 @@ model project_stages {
   name               String               @db.VarChar(150)
   description        String?              @db.VarChar(255)
   status             project_status       @default(pending)
+  progress           Int?                 @db.SmallInt
   sort_order         BigInt               @default(0)
   start_date         DateTime?            @db.Date
   end_date           DateTime?            @db.Date

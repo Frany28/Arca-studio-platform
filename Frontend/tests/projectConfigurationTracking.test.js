@@ -32,5 +32,5 @@ test("la vista previa usa la misma regla entera que el servidor", () => {
     { name: "A", status: "finished" },
     { name: "B", status: "in_process" },
     { name: "C", status: "pending" },
-  ]), 33);
+  ]), 50);
 });
