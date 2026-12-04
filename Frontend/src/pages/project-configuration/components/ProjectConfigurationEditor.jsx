@@ -139,7 +139,7 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
     setMessage("");
     setErrors({});
     if (step === "general") {
-      const invalid = validateGeneralForm(forms.general);
+      const invalid = validateGeneralForm(forms.general, { requireCompletion: true });
       if (Object.keys(invalid).length) {
         setErrors(invalid);
         focusInvalidField();
