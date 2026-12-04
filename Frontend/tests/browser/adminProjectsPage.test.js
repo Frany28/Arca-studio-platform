@@ -385,28 +385,28 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
   const progress = page.getByRole("textbox", { name: "Progreso General del proyecto" });
   assert.match(await progress.inputValue(), /^0%/);
-  await page.getByRole("button", { name: "Estado", exact: true }).click();
+  await page.getByRole("button", { name: "Estado de fase 1", exact: true }).click();
   await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Finalizado" }).click();
   assert.match(await progress.inputValue(), /^100%/, "el progreso se calcula al terminar una fase");
-  await page.getByRole("button", { name: "Estado", exact: true }).click();
+  await page.getByRole("button", { name: "Estado de fase 1", exact: true }).click();
   await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Pendiente" }).click();
   await page.getByRole("button", { name: "Agregar Hito" }).click();
-  await page.getByRole("textbox", { name: "Hito", exact: true }).fill("Revisión inicial");
+  await page.getByRole("textbox", { name: "Hito 1", exact: true }).fill("Revisión inicial");
   await page.getByRole("button", { name: "Quitar hito 1" }).click();
-  assert.equal(await page.getByRole("textbox", { name: "Hito", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("textbox", { name: "Hito 1", exact: true }).count(), 0);
   await save.click();
   await page.getByText("Completa los campos obligatorios de Seguimiento antes de continuar.", { exact: true }).waitFor();
   assert.match(page.url(), /etapa=tracking$/, "no avanza con fechas obligatorias sin seleccionar");
   // El calendario compartido usa el mes visible al abrir; se fija la fecha para que la
   // prueba no dependa del día en que se ejecute.
   await page.clock.setFixedTime(new Date("2026-12-04T12:00:00"));
-  await page.getByRole("button", { name: /^Tiempo estimado: Indefinido/ }).click();
+  await page.getByRole("button", { name: /^Tiempo estimado de fase 1: Indefinido/ }).click();
   const stageDates = page.getByRole("dialog", { name: "Seleccionar intervalo de fechas" });
   await stageDates.getByRole("button", { name: "viernes, 4 de diciembre de 2026" }).click();
   await stageDates.getByRole("button", { name: "jueves, 10 de diciembre de 2026" }).click();
   await stageDates.getByRole("button", { name: "Seleccionar" }).click();
   await stageDates.waitFor({ state: "detached" });
-  assert.match(await page.getByRole("button", { name: /^Tiempo estimado:/ }).innerText(), /4 Dic 2026.*10 Dic 2026/);
+  assert.match(await page.getByRole("button", { name: /^Tiempo estimado de fase 1:/ }).innerText(), /4 Dic 2026.*10 Dic 2026/);
   await save.click();
   await page.getByRole("heading", { name: "Gestión de archivos", exact: true }).waitFor({ state: "attached" });
   const files = page.getByRole("region", { name: "Gestión de archivos", exact: true });
