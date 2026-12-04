@@ -16,6 +16,37 @@ export const PROJECT_TYPE_ITEMS = Object.freeze([
   { id: "advertising_stand", label: "Stand publicitario", type: "Text" },
 ]);
 
+// Solo unidades métricas de superficie del catálogo base de Servicios.
+// El contrato de proyectos persiste áreas numéricas en metros cuadrados (m²).
+export const PROJECT_AREA_UNITS = Object.freeze([
+  { id: "square_meter", label: "m²", description: "Metro cuadrado", factor: 1 },
+  { id: "square_centimeter", label: "cm²", description: "Centímetro cuadrado", factor: 0.0001 },
+  { id: "hectare", label: "ha", description: "Hectárea", factor: 10000 },
+  { id: "square_kilometer", label: "km²", description: "Kilómetro cuadrado", factor: 1000000 },
+]);
+
+/** Convierte a m² sin perder precisión respecto a NUMERIC(..., 2) del proyecto. */
+export function parseProjectArea(value, unitCode = "square_meter") {
+  const text = String(value ?? "").trim().replace(",", ".");
+  if (!text) return null;
+  const unit = PROJECT_AREA_UNITS.find((item) => item.id === unitCode);
+  if (!unit || !/^\d+(?:\.\d{1,8})?$/.test(text)) return Number.NaN;
+  const squareMeters = Number(text) * unit.factor;
+  const rounded = Math.round(squareMeters * 100) / 100;
+  if (!Number.isFinite(squareMeters) || Math.abs(squareMeters - rounded) > 1e-7) return Number.NaN;
+  return rounded;
+}
+
+/** Cambia la unidad visible manteniendo la superficie representada. */
+export function convertProjectAreaDisplay(value, from, to) {
+  const text = String(value ?? "");
+  if (!text.trim()) return text;
+  const meters = parseProjectArea(text, from);
+  const target = PROJECT_AREA_UNITS.find((unit) => unit.id === to);
+  if (!Number.isFinite(meters) || !target) return text;
+  return (meters / target.factor).toFixed(8).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
+
 export const STAGE_STATUS_ITEMS = Object.freeze([
   { id: "pending", label: "Pendiente", type: "Text" },
   { id: "in_process", label: "En proceso", type: "Text" },
@@ -62,9 +93,11 @@ export function toGeneralForm(configuration) {
     clientName: configuration?.client?.name || "",
     conditions: text(configuration?.conditions),
     constructionArea: text(configuration?.constructionArea),
+    constructionAreaUnit: "square_meter",
     equipment: text(configuration?.equipment),
     formattedAddress: configuration?.formattedAddress ?? null,
     generalArea: text(configuration?.generalArea),
+    generalAreaUnit: "square_meter",
     coordinates: configuration?.latitude != null && configuration?.longitude != null
       ? `${configuration.latitude}, ${configuration.longitude}` : "",
     location: text(configuration?.location),
@@ -104,9 +137,9 @@ export function validateGeneralForm(form) {
   if (!form.clientId) errors.clientId = "Selecciona un cliente existente.";
   if (form.assignees.length > 20) errors.assigneeIds = "Selecciona hasta 20 responsables.";
   for (const key of ["generalArea", "constructionArea"]) {
-    const value = parseArea(form[key]);
+    const value = parseProjectArea(form[key], form[`${key}Unit`]);
     if (value !== null && !(value > 0 && value <= 99999999.99)) {
-      errors[key] = "Ingresa un área mayor que cero, con hasta ocho enteros y dos decimales.";
+      errors[key] = "Ingresa una superficie positiva cuya conversión a m² tenga como máximo dos decimales (máximo 99.999.999,99 m²).";
     }
   }
   if (!parseCoordinates(form.coordinates)) errors.coordinates = "Escribe latitud y longitud decimales, separadas por una coma (hasta 7 decimales).";
@@ -125,10 +158,10 @@ export function toGeneralPayload(form) {
   return {
     assigneeIds: form.assignees.map((assignee) => Number(assignee.id)),
     conditions: optional(form.conditions),
-    constructionArea: parseArea(form.constructionArea),
+    constructionArea: parseProjectArea(form.constructionArea, form.constructionAreaUnit),
     equipment: optional(form.equipment),
     formattedAddress: form.formattedAddress ?? null,
-    generalArea: parseArea(form.generalArea),
+    generalArea: parseProjectArea(form.generalArea, form.generalAreaUnit),
     ...parseCoordinates(form.coordinates),
     location: optional(form.location),
     name: normalizeProjectName(form.name),
