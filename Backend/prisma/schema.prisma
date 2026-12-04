@@ -522,9 +522,11 @@ model project_stages {
   updated_at         DateTime             @default(now()) @db.Timestamptz(6)
   deleted_at         DateTime?            @db.Timestamptz(6)
   project_milestones project_milestones[]
+  project_folders    project_folders[]
   projects           projects             @relation(fields: [project_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_stages_project")
 
   @@index([project_id, sort_order, id], map: "idx_project_stages_active_order", where: raw("(deleted_at IS NULL)"))
+  @@unique([project_id, id], map: "uq_project_stages_project_id")
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
@@ -1261,7 +1263,7 @@ enum user_status {
 }
 
 /// Carpetas jerárquicas libres de un proyecto (Gestión de archivos). Un archivo sin carpeta queda en la raíz.
-/// Nombre único entre hermanas (uq_project_folders_sibling_name, índice por expresión fuera de Prisma).
+/// Nombre único entre carpetas hermanas sin fase (uq_project_folders_sibling_name, índice por expresión).
 /// system_key: clave funcional estable de una carpeta predeterminada (NULL en las personalizadas).
 /// uq_project_folders_system_key (parcial, una por proyecto y clave activas) y las restricciones
 /// chk_project_folders_system_key_format y chk_project_folders_system_not_deleted viven en la
@@ -1272,6 +1274,7 @@ model project_folders {
   parent_id   BigInt?
   name        String            @db.VarChar(120)
   system_key  String?           @db.VarChar(80)
+  stage_id    BigInt?
   created_by  BigInt
   created_at  DateTime          @default(now()) @db.Timestamptz(6)
   updated_at  DateTime          @default(now()) @db.Timestamptz(6)
@@ -1280,9 +1283,12 @@ model project_folders {
   children    project_folders[] @relation("project_folders_tree")
   parent      project_folders?  @relation("project_folders_tree", fields: [parent_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_folders_parent")
   projects    projects          @relation(fields: [project_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_folders_project")
+  stage       project_stages?   @relation(fields: [project_id, stage_id], references: [project_id, id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_folders_project_stage")
   users       users             @relation("project_folders_created_by", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_folders_created_by")
 
   @@index([project_id], map: "idx_project_folders_project")
+  @@index([parent_id], map: "idx_project_folders_parent_id")
+  @@unique([project_id, stage_id, parent_id], map: "uq_project_folders_stage_parent", where: raw("(stage_id IS NOT NULL)"))
 }
 
 /// Garantías opcionales de un proyecto (Figma «Garantías»).

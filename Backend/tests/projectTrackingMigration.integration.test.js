@@ -58,13 +58,15 @@ test("PostgreSQL: conserva el historial, permite retirar fases inconsistentes y 
     // Quitar la única columna nueva permite comparar todas las filas, también las retiradas.
     const readHistory = () => client.query(`select
       (select jsonb_agg(to_jsonb(p) order by id) from public.projects p) as projects,
-      (select jsonb_agg(to_jsonb(s) order by id) from public.project_stages s) as stages,
+      (select jsonb_agg(to_jsonb(s) - 'progress' order by id) from public.project_stages s) as stages,
       (select jsonb_agg(to_jsonb(m) - 'sort_order' order by id) from public.project_milestones m) as milestones,
       (select jsonb_agg(to_jsonb(u) order by id) from public.project_progress_updates u) as history`);
     const before = (await readHistory()).rows[0];
 
     await applyMigration(client, migration);
     assert.deepEqual((await readHistory()).rows[0], before);
+    // El servicio actual también lee la columna aditiva del avance manual.
+    await applyMigration(client, "20261204130000_project_stage_progress");
     const milestones = (await client.query("select id, stage_id, sort_order from public.project_milestones where project_id = $1 order by sort_order", [projectId])).rows;
     assert.deepEqual(milestones.map((row) => Number(row.id)), [Number(early), Number(late)]);
     assert.ok(milestones.every((row) => Number(row.stage_id) === Number(stageId)));

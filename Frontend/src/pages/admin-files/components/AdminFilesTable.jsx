@@ -3,6 +3,7 @@ import { ArrangeVertical, Clock, DocumentUpload, ExportCurve, Eye, Filter, Shiel
 import ActionMenu from "../../../components/ui/ActionMenu/ActionMenu.jsx";
 import Badge from "../../../components/ui/Badge/Badge.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
+import Checkbox from "../../../components/ui/Checkbox/Checkbox.jsx";
 import DropdownMenu from "../../../components/ui/DropdownMenu/DropdownMenu.jsx";
 import HorizontalScrollViewport from "../../../components/ui/ScrollBar/HorizontalScrollViewport.jsx";
 import Tag from "../../../components/ui/Tag/Tag.jsx";
@@ -191,15 +192,16 @@ function RowActions({ actionsDisabled, downloading, item, onDownload, onOpen, on
  * @param {import("react").ReactNode} [props.bodyFallback] - Estado de carga, error o vacío bajo el encabezado.
  * @returns {import("react").ReactElement} Tabla.
  */
-function AdminFilesTable({ actionsDisabled, bodyFallback, downloadingQuoteKey = null, downloadingVersionId, extensions = [], items, onDownload, onExtensionsChange, onOpen, onReplace, onSort, onWarranties, sort, tab }) {
+function AdminFilesTable({ actionsDisabled, bodyFallback, configuration, downloadingQuoteKey = null, downloadingVersionId, extensions = [], items, onDownload, onExtensionsChange, onOpen, onReplace, onSort, onWarranties, sort, tab }) {
   const rejected = tab === "rejected";
-  const options = { review: tab === "pending", rejected, showProject: tab !== "approved" };
+  const options = { configuration: Boolean(configuration), review: tab === "pending", rejected, showProject: !configuration && tab !== "approved" };
   const stickyActions = tab !== "approved" ? "sticky right-0 z-[1]" : "";
   const rejectedFrame = "relative isolate after:pointer-events-none after:absolute after:inset-0 after:z-[2] after:rounded-[inherit] after:border after:border-[var(--color-neutral-200)] [&>[data-horizontal-scroll-viewport]]:scroll-pr-[124px]";
   const columns = getAdminFilesColumns(options);
   return (
-    <div className={`w-full min-w-0 overflow-hidden rounded-[var(--radius-3)] bg-[var(--color-neutral-100)] ${rejected ? rejectedFrame : "border border-[var(--color-neutral-200)]"}`} data-admin-files-table>
-      <HorizontalScrollViewport scrollBarLabel="Desplazar tabla de archivos horizontalmente">
+    <div className={`w-full min-w-0 overflow-hidden rounded-[var(--radius-3)] bg-[var(--color-neutral-100)] ${rejected ? rejectedFrame : "border border-[var(--color-neutral-200)]"}`} data-admin-files-table data-configuration-file-table={configuration ? "" : undefined}>
+      <HorizontalScrollViewport scrollBarLabel="Desplazar tabla de archivos horizontalmente"
+        keyboardRegionLabel={configuration ? "Archivos de la carpeta" : undefined}>
         <table className="w-full table-fixed border-collapse text-left" style={{ minWidth: getAdminFilesTableMinWidth(options) }}>
           <caption className="sr-only">Archivos</caption>
           <colgroup>
@@ -207,12 +209,19 @@ function AdminFilesTable({ actionsDisabled, bodyFallback, downloadingQuoteKey = 
           </colgroup>
           <thead className="bg-[var(--color-neutral-200)] text-[var(--color-text-300)]">
             <tr className="text-heading-8 h-[49px]">
-              <SortableHeader field="name" label="Nombre" sort={sort} sortIcon={rejected ? null : undefined} disabled={actionsDisabled} onSort={onSort} />
+              {configuration ? (
+                <th scope="col" className="px-[16px]">
+                  <Checkbox size="S" checked={configuration.checkAll} aria-label="Seleccionar archivos visibles"
+                    disabled={!configuration.hasSelectableFiles || actionsDisabled} onCheckedChange={configuration.toggleAll} />
+                </th>
+              ) : null}
+              {configuration ? <th scope="col" className={HEADER_CELL}>Nombre</th>
+                : <SortableHeader field="name" label="Nombre" sort={sort} sortIcon={rejected ? null : undefined} disabled={actionsDisabled} onSort={onSort} />}
               <th scope="col" className={`${HEADER_CELL} ${rejected ? "text-center" : ""}`}>Versión</th>
               {options.showProject ? <th scope="col" className={HEADER_CELL}>Proyecto</th> : null}
-              {rejected ? <RejectedTypeHeader extensions={extensions} onChange={onExtensionsChange} /> : <th scope="col" className={HEADER_CELL}><TableHeaderLabel filter>Tipo</TableHeaderLabel></th>}
-              <SortableHeader field="size" label="Peso" sort={sort} sortIcon={rejected ? ArrangeVertical : undefined} disabled={actionsDisabled} onSort={onSort} />
-              <SortableHeader field="date" label="Fecha" sort={sort} sortIcon={rejected ? ArrangeVertical : undefined} disabled={actionsDisabled} onSort={onSort} />
+              {rejected || configuration ? <RejectedTypeHeader extensions={extensions} onChange={onExtensionsChange} /> : <th scope="col" className={HEADER_CELL}><TableHeaderLabel filter>Tipo</TableHeaderLabel></th>}
+              <SortableHeader field="size" label="Peso" sort={sort} sortIcon={rejected || configuration ? ArrangeVertical : undefined} disabled={actionsDisabled} onSort={onSort} />
+              <SortableHeader field="date" label="Fecha" sort={sort} sortIcon={rejected || configuration ? ArrangeVertical : undefined} disabled={actionsDisabled} onSort={onSort} />
               <th scope="col" className={HEADER_CELL}>Subido por</th>
               <th scope="col" className={`${HEADER_CELL} ${stickyActions} ${stickyActions ? "bg-[var(--color-neutral-200)]" : ""}`}>Acciones</th>
             </tr>
@@ -224,16 +233,22 @@ function AdminFilesTable({ actionsDisabled, bodyFallback, downloadingQuoteKey = 
                 : downloadingVersionId === item.versionId;
               const uploader = item.uploadedBy?.name || "Sin autor";
               return (
-                <tr key={getAdminFileItemKey(item)} className={`${tab === "pending" ? "h-[65px]" : "h-[68px]"} bg-[var(--color-neutral-100)]`} data-version-id={item.versionId} data-item-source={item.source || "file"}>
+                <tr key={configuration ? item.fileId : getAdminFileItemKey(item)} className={`${tab === "pending" ? "h-[65px]" : "h-[68px]"} bg-[var(--color-neutral-100)]`} data-version-id={item.versionId} data-item-source={item.source || "file"}>
+                  {configuration ? (
+                    <td className="px-[16px]">
+                      <Checkbox size="S" checked={configuration.selected.has(item.fileId) ? "Yes" : "No"} aria-label={`Seleccionar ${item.name}`}
+                        disabled={!item.versionId || actionsDisabled} onCheckedChange={() => configuration.toggle(item.fileId)} />
+                    </td>
+                  ) : null}
                   <NameCell item={item} />
-                  <td className={`${BODY_CELL} tabular-nums ${rejected ? "text-center" : ""}`}>v{item.versionNumber}</td>
+                  <td className={`${BODY_CELL} tabular-nums ${rejected ? "text-center" : ""}`}>{item.versionNumber == null ? "—" : `v${item.versionNumber}`}</td>
                   {options.showProject ? <td className={`${BODY_CELL} ${rejected ? "!pr-0" : ""}`} title={item.project?.name}>{item.project?.name}</td> : null}
                   <td className="px-[24px] py-[16px]">
                     <Badge label={formatExtension(item.extension)} theme="Neutral" size="S" truncate />
                   </td>
                   <td className={`${BODY_CELL} tabular-nums`}>
                     {/* Un PDF de cotización no disponible no tiene tamaño: no hay archivo que pesar. */}
-                    {isQuoteItem(item) && item.size === null ? "—" : formatStorage(item.size, { maximumFractionDigits: 1 })}
+                    {(isQuoteItem(item) || configuration) && item.size === null ? "—" : formatStorage(item.size, { maximumFractionDigits: 1 })}
                   </td>
                   <td className={`${BODY_CELL} tabular-nums ${rejected ? "!pr-[8px]" : ""}`}>
                     <time dateTime={item.createdAt}>{formatFileDate(item.createdAt)}</time>
@@ -244,7 +259,7 @@ function AdminFilesTable({ actionsDisabled, bodyFallback, downloadingQuoteKey = 
                     ) : <Badge label={uploader} theme="Neutral" size="M" truncate className="max-w-full" />}
                   </td>
                   <td className={`${rejected ? "px-[24px]" : "px-[16px]"} py-[16px] ${stickyActions} ${stickyActions ? "bg-[var(--color-neutral-100)]" : ""}`}>
-                    <RowActions item={item} tab={tab} downloading={downloading} actionsDisabled={actionsDisabled} onDownload={onDownload} onOpen={onOpen} onReplace={onReplace} onWarranties={onWarranties} />
+                    {configuration ? configuration.renderActions(item) : <RowActions item={item} tab={tab} downloading={downloading} actionsDisabled={actionsDisabled} onDownload={onDownload} onOpen={onOpen} onReplace={onReplace} onWarranties={onWarranties} />}
                   </td>
                 </tr>
               );

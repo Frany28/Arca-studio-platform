@@ -1,5 +1,6 @@
 import { query } from "../config/db.js";
 import { orderFolderTree, resolveFolderDisplayName } from "../domain/projectFolderCatalog.js";
+import { PROJECT_STAGE_FOLDER_SCOPE_SQL } from "./projectStageFolderRepository.js";
 
 /**
  * Convierte un identificador o número de PostgreSQL (bigint como texto) a número, conservando
@@ -438,9 +439,12 @@ export async function recordProjectRequestFirstContact({ projectRequestId, userI
 export async function listProjectFolders(projectId, executor = { query }) {
   const result = await executor.query(
     `
-      select folder.id, folder.parent_id, folder.name, folder.system_key,
-        (select count(*) from public.files file where file.folder_id = folder.id and file.deleted_at is null and file.status <> 'deleted') as file_count
+      select folder.id, folder.parent_id, folder.name, folder.system_key, folder.stage_id,
+        stage.sort_order as stage_order,
+        (select count(*) from public.files file where file.folder_id = folder.id and file.project_id = folder.project_id
+          and file.deleted_at is null and file.status <> 'deleted') as file_count
       from public.project_folders folder
+      left join public.project_stages stage on stage.project_id = folder.project_id and stage.id = folder.stage_id
       where folder.project_id = $1 and folder.deleted_at is null
       order by folder.id
     `,
@@ -453,26 +457,28 @@ export async function listProjectFolders(projectId, executor = { query }) {
     id: Number(row.id),
     name: resolveFolderDisplayName({ name: row.name, systemKey: row.system_key ?? null }),
     parentId: toNumberOrNull(row.parent_id),
+    stageId: toNumberOrNull(row.stage_id),
+    stageOrder: toNumberOrNull(row.stage_order),
     systemKey: row.system_key ?? null,
   })));
 }
 
 /**
- * Busca una carpeta vigente del proyecto con su clave funcional, si es predeterminada.
- * La clave (y no el nombre) decide las reglas de protección de la carpeta.
+ * Busca una carpeta vigente por proyecto e ID y devuelve las claves del catálogo o de la fase.
+ * La identidad de la carpeta determina si su nombre o retiro se gestionan desde otra sección.
  *
  * @param {import("pg").PoolClient|{query: Function}} executor - Cliente o pool.
  * @param {number} projectId - Proyecto.
  * @param {number} folderId - Carpeta.
- * @returns {Promise<{id: number, parentId: number|null, systemKey: string|null}|null>} Carpeta o null.
+ * @returns {Promise<{id: number, parentId: number|null, stageId: number|null, systemKey: string|null}|null>} Carpeta o null.
  */
 export async function findProjectFolder(executor, projectId, folderId) {
   const result = await executor.query(
-    `select id, parent_id, system_key from public.project_folders where id = $1 and project_id = $2 and deleted_at is null`,
+    `select id, parent_id, system_key, stage_id from public.project_folders where id = $1 and project_id = $2 and deleted_at is null`,
     [folderId, projectId],
   );
   const row = result.rows[0];
-  return row ? { id: Number(row.id), parentId: toNumberOrNull(row.parent_id), systemKey: row.system_key ?? null } : null;
+  return row ? { id: Number(row.id), parentId: toNumberOrNull(row.parent_id), stageId: toNumberOrNull(row.stage_id), systemKey: row.system_key ?? null } : null;
 }
 
 /**
@@ -493,8 +499,8 @@ export async function insertProjectFolder(client, { createdBy, name, parentId, p
 }
 
 /**
- * Renombra una carpeta personalizada del proyecto bloqueado. La aplicación rechaza renombrar una
- * carpeta con clave funcional; PostgreSQL no lo impide, así que esta es la única barrera.
+ * Renombra una carpeta personalizada del proyecto bloqueado.
+ * Las carpetas del catálogo y las derivadas de una fase se gestionan en sus respectivos flujos.
  *
  * @param {import("pg").PoolClient} client - Cliente de la transacción.
  * @param {{folderId: number, name: string, projectId: number}} params - Carpeta y nombre.
@@ -503,19 +509,18 @@ export async function insertProjectFolder(client, { createdBy, name, parentId, p
 export async function renameProjectFolder(client, { folderId, name, projectId }) {
   const folder = await findProjectFolder(client, projectId, folderId);
   if (!folder) return "not_found";
-  // Toda carpeta con clave funcional es predeterminada, aunque su clave saliera después del catálogo.
-  if (folder.systemKey) return "protected";
+  if (folder.systemKey || folder.stageId) return "protected";
   const result = await client.query(
     `update public.project_folders set name = $3, updated_at = now()
-     where id = $1 and project_id = $2 and deleted_at is null and system_key is null`,
+     where id = $1 and project_id = $2 and deleted_at is null and system_key is null and stage_id is null`,
     [folderId, projectId, name],
   );
   return result.rowCount > 0 ? "renamed" : "not_found";
 }
 
 /**
- * Retira (borrado lógico) una carpeta personalizada vacía del proyecto bloqueado. Una carpeta con
- * clave funcional se rechaza aquí y además chk_project_folders_system_not_deleted impide su deleted_at.
+ * Retira una carpeta personalizada vacía del proyecto bloqueado mediante borrado lógico.
+ * Las carpetas del catálogo y de fases requieren la operación correspondiente a su origen.
  *
  * @param {import("pg").PoolClient} client - Cliente de la transacción.
  * @param {{folderId: number, projectId: number}} params - Carpeta.
@@ -524,7 +529,7 @@ export async function renameProjectFolder(client, { folderId, name, projectId })
 export async function deleteEmptyProjectFolder(client, { folderId, projectId }) {
   const folder = await findProjectFolder(client, projectId, folderId);
   if (!folder) return "not_found";
-  if (folder.systemKey) return "protected";
+  if (folder.systemKey || folder.stageId) return "protected";
   const usage = await client.query(
     `
       select exists (select 1 from public.project_folders where parent_id = $1 and deleted_at is null) as has_children,
@@ -538,9 +543,8 @@ export async function deleteEmptyProjectFolder(client, { folderId, projectId }) 
 }
 
 /**
- * Lista los archivos vigentes de un proyecto con su versión actual, carpeta y autor, para la
- * gestión de archivos de la configuración. `origin_project_request_id` identifica los adjuntos de
- * la solicitud («Archivos del cliente»).
+ * Lista archivos vigentes del proyecto con versión, autor, fase heredada de su carpeta y fecha.
+ * La gestión administrativa ve los metadatos de revisión sin alterar la visibilidad al cliente.
  *
  * @param {number} projectId - Proyecto.
  * @returns {Promise<Array<object>>} Archivos.
@@ -548,13 +552,26 @@ export async function deleteEmptyProjectFolder(client, { folderId, projectId }) 
 export async function listProjectConfigurationFiles(projectId) {
   const result = await query(
     `
-      select file.id, file.title, file.file_type, file.folder_id, file.origin_project_request_id, file.current_version,
-        file.created_at, version.id as version_id, version.file_size, version.original_name,
+      ${PROJECT_STAGE_FOLDER_SCOPE_SQL}
+      select file.id, file.title, coalesce(version.content_type, file.file_type) as file_type,
+        file.folder_id, file.origin_project_request_id,
+        coalesce(version.version_number, file.current_version) as current_version, scope.stage_id,
+        coalesce(version.created_at, file.created_at) as created_at, version.id as version_id,
+        version.file_size, version.original_name, version.file_extension, version.review_status,
+        exists (select 1 from public.file_versions pending
+          where pending.file_id = file.id and pending.deleted_at is null and pending.review_status = 'pending') as has_pending_version,
         concat_ws(' ', uploader.first_name, uploader.last_name) as uploaded_by_name
       from public.files file
-      left join public.file_versions version
-        on version.file_id = file.id and version.version_number = file.current_version and version.deleted_at is null
-      left join public.users uploader on uploader.id = file.uploaded_by
+      left join stage_folder_scope scope on scope.id = file.folder_id
+      left join lateral (
+        select candidate.*
+        from public.file_versions candidate
+        where candidate.file_id = file.id and candidate.deleted_at is null
+          and (file.current_version is null or candidate.version_number = file.current_version)
+        order by candidate.version_number desc
+        limit 1
+      ) version on true
+      left join public.users uploader on uploader.id = coalesce(version.uploaded_by, file.uploaded_by)
       where file.project_id = $1 and file.deleted_at is null and file.status <> 'deleted'
       order by file.created_at desc, file.id desc
     `,
@@ -562,14 +579,18 @@ export async function listProjectConfigurationFiles(projectId) {
   );
   return result.rows.map((row) => ({
     createdAt: row.created_at,
+    extension: row.file_extension ?? null,
     fileType: row.file_type,
     folderId: toNumberOrNull(row.folder_id),
     fromClientRequest: row.origin_project_request_id !== null,
+    hasPendingVersion: Boolean(row.has_pending_version),
     id: Number(row.id),
     // La v1 (o un archivo sin versión vigente) se muestra con su nombre lógico, único en la carpeta;
     // una versión posterior, con el nombre con el que se subió (utils/projectFileNameSql.js).
     name: Number(row.current_version) > 1 ? row.original_name || row.title : row.title,
+    reviewStatus: row.review_status ?? "legacy",
     size: toNumberOrNull(row.file_size),
+    stageId: toNumberOrNull(row.stage_id),
     uploadedBy: row.uploaded_by_name || null,
     version: toNumberOrNull(row.current_version),
     versionId: toNumberOrNull(row.version_id),

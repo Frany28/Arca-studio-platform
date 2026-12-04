@@ -50,6 +50,8 @@ async function seedLifecycleDatabase(client) {
     values ($1, $2, 'Borrador histórico', 'draft', 'borrador-historico', '2026-11-30', 'residential', 120, 80, 'Maracaibo, Zulia', 'Sala y cocina.')
     returning id`, [ownerClientId, seed.admin]);
   legacyDraftId = Number(legacyDraft.rows[0].id);
+  await client.query("insert into public.project_folders (project_id, name, created_by) values ($1, 'Documentos', $2)",
+    [legacyDraftId, seed.admin]);
   await client.query("insert into public.project_assignees (project_id, user_id, assigned_by) values ($1, $2, $3)",
     [legacyDraftId, seed.architect, seed.admin]);
   const legacyStages = await client.query(`insert into public.project_stages (project_id, name, status, start_date, end_date)
@@ -847,6 +849,147 @@ test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando i
   assert.deepEqual(persisted.history.map((row) => [row.progress, row.updated_by]), [[50, seed.admin], [0, seed.admin]]);
 });
 
+test("Archivos por fase: persisten y preservan identidad, categorías, versiones y acceso por proyecto", { skip }, async () => {
+  const originalReviewFlag = process.env.PROJECT_FILE_REVIEW_ENABLED;
+  process.env.PROJECT_FILE_REVIEW_ENABLED = "true";
+  try {
+    await grantProjectRead();
+    await database.client.query(`
+      with permission as (
+        insert into public.permissions (code, name, module)
+        values ('projects.files.upload', 'Subir archivos', 'projects'), ('projects.read', 'Leer proyectos', 'projects')
+        on conflict (code) do update set name = excluded.name returning id
+      )
+      insert into public.role_permissions (role_id, permission_id, is_active)
+      select role.id, permission.id, true from public.roles role, permission where role.code = 'admin'
+      on conflict do nothing
+    `);
+    const { headers, path, projectId } = await configuredDraft();
+    const historical = await api(`/admin/projects/${legacyDraftId}/configuration/files`, { headers });
+    assert.equal(historical.status, 200);
+    assert.equal(historical.body.folders.filter((folder) => folder.stageId !== null).length, 8, "la migración recupera fases previas al catálogo");
+    assert.ok(historical.body.folders.some((folder) => folder.name === "Documentos" && !folder.systemKey && folder.stageId === null));
+    const other = await configuredDraft();
+    const owner = await authAs(seed.owner);
+    const stranger = await authAs(seed.stranger);
+    const readFiles = (target = path, as = headers) => api(`${target}/files`, { headers: as });
+    const save = (stages) => api(`${path}/tracking`, {
+      method: "PUT", headers, body: { stages, milestones: [], estimatedDeliveryDate: "2027-02-01" },
+    });
+    const phase = (name, startDate = "2026-12-01") => ({
+      name, startDate, endDate: "2026-12-31", status: "pending",
+    });
+    const firstSave = await save([phase("Propuesta inicial")]);
+    assert.equal(firstSave.status, 200, JSON.stringify(firstSave.body));
+    const design = firstSave.body.configuration.stages[0];
+    const original = (await readFiles()).body.folders.filter((folder) => folder.stageId === design.id);
+    assert.equal(original.length, 4);
+    const expanded = await save([design, phase("Ejecución"), phase("Inspección"), phase("Ejecución", "2026-12-02"), phase("Entrega final")]);
+    assert.equal(expanded.status, 200, JSON.stringify(expanded.body));
+    const stages = expanded.body.configuration.stages;
+    const { folders } = (await readFiles()).body;
+    assert.equal(folders.filter((folder) => folder.stageId !== null).length, 20);
+    const homonyms = folders.filter((folder) => folder.name === "Propuesta inicial");
+    assert.ok(homonyms.some((folder) => folder.systemKey) && homonyms.some((folder) => folder.stageId === design.id));
+
+    const locations = Object.fromEntries(original.map((folder) => [folders.find((parent) => parent.id === folder.parentId).systemKey, folder.id]));
+    const uploads = [
+      ["renders.images", png("foto.png"), "image"],
+      ["renders.videos", { bytes: Buffer.from("00000014667479706d70343200000000", "hex"), name: "recorrido.mp4", type: "video/mp4" }, "video"],
+      ["renders.models", png("sala-360.png"), "panorama"],
+      ["documents", pdf("Privado.pdf"), "document"],
+    ];
+    const uploadIn = (target, folderId, file, as = headers) => fetch(`${base}${target}/files?folderId=${folderId}`, {
+      method: "POST", body: file.bytes,
+      headers: { ...as, "Content-Type": file.type, "X-File-Name": encodeURIComponent(file.name) },
+    });
+    const child = await api(`${path}/folders`, { method: "POST", headers, body: { name: "Capturas", parentId: locations["renders.images"] } });
+    assert.equal(child.status, 201, JSON.stringify(child.body));
+    const stored = [];
+    for (const [key, file, category] of uploads) {
+      const folderId = key === "renders.images" ? child.body.folder.id : locations[key];
+      const response = await uploadIn(path, folderId, file);
+      const body = await response.json();
+      assert.equal(response.status, 201, JSON.stringify(body));
+      const [row] = (await database.client.query("select file_category, folder_id::int from public.files where id = $1", [body.file.id])).rows;
+      assert.deepEqual(row, { file_category: category, folder_id: folderId });
+      stored.push(body.file);
+    }
+    const current = (await readFiles()).body.files;
+    assert.ok(stored.every((row) => current.find((file) => file.id === row.id && file.stageId === design.id && file.version === 1)));
+
+    const sameIds = (value) => value.filter((folder) => folder.stageId === design.id).map((folder) => folder.id).sort();
+    const renamed = stages.map((stage) => stage.id === design.id ? { ...stage, name: "Diseño preliminar", status: "in_process" } : stage);
+    const concurrent = await Promise.all([save(renamed), save(renamed)]);
+    assert.deepEqual(concurrent.map((response) => response.status), [200, 200]);
+    const reopened = (await readFiles()).body;
+    assert.deepEqual(sameIds(reopened.folders), sameIds(original));
+    assert.ok(reopened.folders.filter((folder) => folder.stageId === design.id).every((folder) => folder.name === "Diseño preliminar"));
+    assert.equal(reopened.folders.filter((folder) => folder.stageId !== null).length, 20);
+    assert.equal((await api(`${path}/folders/${locations.documents}`, { method: "DELETE", headers })).body.code, "PROJECT_FOLDER_PROTECTED");
+    assert.equal((await api(`${path}/folders/${locations.documents}`, { method: "PATCH", headers, body: { name: "Otro" } })).body.code, "PROJECT_FOLDER_PROTECTED");
+    const blocked = await save(renamed.slice(1));
+    assert.equal(blocked.status, 400);
+    assert.match(blocked.body.fields["body.stages"], /Diseño preliminar/);
+    assert.equal((await save(renamed.slice(0, 4))).status, 200);
+    assert.equal((await readFiles()).body.folders.filter((folder) => folder.stageId === stages.at(-1).id).length, 0);
+    assert.equal((await database.client.query("select count(*)::int as total from public.project_folders where stage_id = $1 and deleted_at is not null", [stages.at(-1).id])).rows[0].total, 4);
+
+    assert.equal((await readFiles(path, owner)).status, 403);
+    assert.equal((await readFiles(path, stranger)).status, 403);
+    assert.ok((await readFiles(other.path)).body.files.every((file) => !stored.some((row) => row.id === file.id)));
+    assert.equal((await uploadIn(other.path, locations.documents, pdf("Ajeno.pdf"))).status, 400);
+    assert.equal((await fetch(`${base}/projects/${other.projectId}/files/${stored[0].id}/content`, { headers })).status, 404);
+
+    const privateDocument = stored.at(-1);
+    const projectFile = `${base}/projects/${projectId}/files/${privateDocument.id}`;
+    assert.equal((await fetch(`${projectFile}/versions/${privateDocument.versionId}/approve`, { headers, method: "POST" })).status, 200);
+    const replace = await fetch(`${projectFile}/versions`, {
+      method: "POST", body: pdf("Privado v2.pdf").bytes,
+      headers: { ...headers, "Content-Type": "application/pdf", "X-File-Name": "Privado-v2.pdf", "X-Change-Note": "Plano actualizado" },
+    });
+    assert.equal(replace.status, 201, await replace.clone().text());
+    const withReplacement = (await readFiles()).body.files.find((file) => file.id === privateDocument.id);
+    assert.deepEqual([withReplacement.folderId, withReplacement.stageId, withReplacement.hasPendingVersion], [locations.documents, design.id, true]);
+    const downloaded = await fetch(`${projectFile}/content?versionId=${privateDocument.versionId}`, { headers });
+    assert.equal(downloaded.status, 200);
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), pdf("Privado.pdf").bytes);
+
+    const foldersBeforeRollback = (await readFiles()).body.folders;
+    await database.client.query(`
+      create function public.reject_test_stage_folder() returns trigger language plpgsql as $$
+      begin if new.stage_id is not null and new.name = 'Generar rollback' then
+        raise exception using errcode = '23503', message = 'Fallo de prueba'; end if; return new; end $$;
+      create trigger reject_test_stage_folder before insert on public.project_folders
+        for each row execute function public.reject_test_stage_folder()
+    `);
+    try {
+      assert.equal((await save([...renamed.slice(0, 4), phase("Generar rollback")])).status, 409);
+      assert.deepEqual((await readFiles()).body.folders, foldersBeforeRollback);
+      assert.equal((await api(path, { headers })).body.configuration.stages.length, 4);
+    } finally {
+      await database.client.query("drop trigger reject_test_stage_folder on public.project_folders; drop function public.reject_test_stage_folder()");
+    }
+    assert.equal((await api(`${path}/finalize`, { headers, method: "POST" })).status, 200);
+    const internal = await api(`/projects/${projectId}`, { headers });
+    assert.ok(internal.body.project.files.some((file) => file.id === privateDocument.id && file.stageId === design.id));
+    const clientView = await api(`/projects/${projectId}`, { headers: owner });
+    assert.equal(clientView.status, 200);
+    assert.ok(clientView.body.project.files.every((file) => !stored.some((row) => row.id === file.id)));
+    assert.equal((await fetch(`${projectFile}/content`, { headers: owner })).status, 404);
+    const photo = stored[0];
+    const photoPath = `/projects/${projectId}/files/${photo.id}`;
+    assert.equal((await api(`${photoPath}/versions/${photo.versionId}/approve`, { headers, method: "POST" })).status, 200);
+    assert.equal((await api(`${photoPath}/audiences/client`, { headers, method: "PUT", body: { versionId: photo.versionId } })).status, 200);
+    const shared = (await api(`/projects/${projectId}`, { headers: owner })).body.project.files;
+    assert.ok(shared.some((file) => file.id === photo.id && file.stageId === design.id));
+    assert.ok(shared.every((file) => file.id !== privateDocument.id));
+  } finally {
+    if (originalReviewFlag === undefined) delete process.env.PROJECT_FILE_REVIEW_ENABLED;
+    else process.env.PROJECT_FILE_REVIEW_ENABLED = originalReviewFlag;
+  }
+});
+
 test("Fase 1.1: seguimiento y finalizar concurrentes conservan una configuración e historial coherentes", { skip }, async () => {
   const tracking = {
     estimatedDeliveryDate: "2027-02-20", milestones: [],
@@ -1055,7 +1198,7 @@ test("PostgreSQL y HTTP: configurar el borrador precarga la solicitud, guarda po
   // La aprobación crea las 22 carpetas del catálogo vigente, incluidas las de archivística.
   const initialFolders = await api(`${path}/files`, { headers: headers.admin });
   assert.equal(initialFolders.status, 200);
-  assert.deepEqual(initialFolders.body.folders.map((candidate) => candidate.systemKey), [
+  assert.deepEqual(initialFolders.body.folders.filter((candidate) => candidate.systemKey).map((candidate) => candidate.systemKey), [
     "cover", "renders", "renders.models", "renders.models.initial_proposal", "renders.models.final_proposal",
     "renders.images", "renders.images.initial_proposal", "renders.images.initial_proposal.before",
     "renders.images.execution", "renders.images.final_result", "renders.videos", "renders.videos.initial_proposal",

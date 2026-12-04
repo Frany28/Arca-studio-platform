@@ -11,6 +11,7 @@ import {
   updateTrackingStage,
   updateTrackingSummary,
 } from "../repositories/projectConfigurationRepository.js";
+import { retireStageFolders, syncStageFolders } from "./projectStageFolderService.js";
 
 const IDENTITY_MESSAGES = Object.freeze({
   DUPLICATE_ID: "El identificador está repetido.",
@@ -50,6 +51,7 @@ export async function saveStableProjectTracking(client, {
       [`body.${plan.collection}.${plan.index}.${plan.field}`]: IDENTITY_MESSAGES[plan.reason] || "La identidad no es válida.",
     });
   }
+  await retireStageFolders(client, { projectId, stageIds: plan.stages.retireIds });
   // Al omitir progress se conserva el valor guardado; null devuelve la fase a la estimación.
   const previousStageProgress = new Map(existing.stages.map((stage) => [stage.id, stage.progress]));
   const updatedStages = plan.stages.updates.map((stage) => ({
@@ -65,6 +67,7 @@ export async function saveStableProjectTracking(client, {
   // Primero retira hitos para que una fase omitida nunca quede referenciada por una fila activa.
   await retireTrackingRows(client, { collection: "milestones", ids: plan.milestones.retireIds, projectId });
   await retireTrackingRows(client, { collection: "stages", ids: plan.stages.retireIds, projectId });
+  await syncStageFolders(client, { createdBy: updatedBy, projectId });
   await updateTrackingSummary(client, {
     estimatedDeliveryDate,
     previousProgress,

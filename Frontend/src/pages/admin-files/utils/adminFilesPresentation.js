@@ -62,6 +62,18 @@ export function buildFolderTree(folders) {
     if (parent) parent.children.push(node);
     else roots.push(node);
   }
+  for (const siblings of [roots, ...Array.from(nodes.values(), (node) => node.children)]) {
+    const counts = new Map();
+    for (const node of siblings) {
+      const key = String(node.name ?? "").toLocaleLowerCase();
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    for (const node of siblings) {
+      if (node.stageId && counts.get(String(node.name ?? "").toLocaleLowerCase()) > 1) {
+        node.displayName = `${node.name} · Fase ${node.stageOrder != null ? node.stageOrder + 1 : node.stageId}`;
+      }
+    }
+  }
   return roots;
 }
 
@@ -87,7 +99,7 @@ export function buildTreeSearchResults(projects, folders) {
     expanded.add(`p:${projectId}`);
     path.forEach((segment, index) => {
       if (!branch.folders.has(segment.id)) {
-        branch.folders.set(segment.id, { id: segment.id, name: segment.name, parentId: path[index - 1]?.id ?? null });
+        branch.folders.set(segment.id, { ...segment, parentId: path[index - 1]?.id ?? null });
       }
       if (index < path.length - 1) expanded.add(`f:${segment.id}`);
     });
@@ -132,9 +144,9 @@ export function getFolderCapabilities(folder, { project = null } = {}) {
     return { canCreateChild: false, canManage: false, createReason: FOLDER_RULE_MESSAGES.coverNoSubfolders };
   }
   if (project && getFolderDepth(project.folders, folder.id) >= MAX_FOLDER_DEPTH) {
-    return { canCreateChild: false, canManage: !folder.systemKey, createReason: FOLDER_RULE_MESSAGES.tooDeep };
+    return { canCreateChild: false, canManage: !folder.systemKey && !folder.stageId, createReason: FOLDER_RULE_MESSAGES.tooDeep };
   }
-  return { canCreateChild: true, canManage: !folder.systemKey, createReason: "" };
+  return { canCreateChild: true, canManage: !folder.systemKey && !folder.stageId, createReason: "" };
 }
 
 /**

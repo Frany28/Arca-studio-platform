@@ -22,6 +22,10 @@ export const WARRANTY_DOCUMENTS_FOLDER_KEY = "documents.warranties";
 // en su bucket privado y en quote_pdf_documents; la carpeta solo los agrupa en el administrador.
 export const QUOTE_DOCUMENTS_FOLDER_KEY = "documents.quotes";
 
+export const STAGE_FOLDER_PARENT_KEYS = Object.freeze([
+  "renders.images", "renders.videos", "renders.models", "documents",
+]);
+
 // Decisiones abiertas que afectan a este catálogo. Ver Backend/ARCHITECTURE.md (Fase 1.2).
 // Resueltas: D1 (garantías en documents.warranties), D6 («Panorámicas», imágenes de 360°), la parte
 // de D13 sobre crear carpetas personalizadas dentro de las predeterminadas, D7 (se admiten carpetas
@@ -105,8 +109,8 @@ const CATALOG_POSITION = new Map(PROJECT_SYSTEM_FOLDERS.map((folder, index) => [
 
 /**
  * Compara dos carpetas hermanas para mostrarlas en un orden determinista.
- * Primero las predeterminadas en el orden del catálogo, después las de claves retiradas por clave
- * y al final las personalizadas por nombre normalizado; el id desempata en todos los casos.
+ * Las predeterminadas siguen el catálogo y las de claves retiradas, su clave.
+ * Las carpetas de fases siguen Seguimiento y las personalizadas, su nombre normalizado.
  *
  * @param {{ id: number, name: string, systemKey: string|null }} left - Primera carpeta.
  * @param {{ id: number, name: string, systemKey: string|null }} right - Segunda carpeta.
@@ -115,15 +119,16 @@ const CATALOG_POSITION = new Map(PROJECT_SYSTEM_FOLDERS.map((folder, index) => [
 export function compareSiblingFolders(left, right) {
   /**
    * Clasifica una carpeta en su grupo de orden entre hermanas.
-   * 0: predeterminada del catálogo; 1: clave retirada del catálogo; 2: personalizada.
+   * 0: predeterminada del catálogo; 1: clave retirada; 2: fase; 3: personalizada.
    *
    * @param {{ systemKey: string|null }} folder - Carpeta.
-   * @returns {0|1|2} Grupo de orden.
+   * @returns {0|1|2|3} Grupo de orden.
    */
-  const rank = (folder) => (CATALOG_POSITION.has(folder.systemKey) ? 0 : folder.systemKey ? 1 : 2);
+  const rank = (folder) => (CATALOG_POSITION.has(folder.systemKey) ? 0 : folder.systemKey ? 1 : folder.stageId ? 2 : 3);
   const byRank = rank(left) - rank(right);
   if (byRank !== 0) return byRank;
   if (rank(left) === 0) return CATALOG_POSITION.get(left.systemKey) - CATALOG_POSITION.get(right.systemKey);
+  if (rank(left) === 2) return (left.stageOrder ?? 0) - (right.stageOrder ?? 0) || Number(left.stageId) - Number(right.stageId);
   // Comparación por puntos de código: independiente de la intercalación de PostgreSQL y de la región.
   const leftKey = rank(left) === 1 ? left.systemKey : folderNameKey(left.name);
   const rightKey = rank(right) === 1 ? right.systemKey : folderNameKey(right.name);

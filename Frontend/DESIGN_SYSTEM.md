@@ -505,6 +505,12 @@ a una intervención independiente de la validación del contrato del riel.
 - Las filas nuevas usan `project-configuration-row-enter` (180 ms, entrada suave). Respeta `prefers-reduced-motion`. El grid pasa de 3 a 2 y 1 columnas mediante container queries, sin afectar las demás etapas.
 - Las fechas viajan como `YYYY-MM-DD` y «Indefinido» equivale a `null`.
 
+### Gestión de archivos de Nuevo Proyecto (Figma 3727:619727)
+
+- La etapa reutiliza `AdminFilesTree`, `AdminFilesToolbar`, `AdminFilesTable`, `AdminFileFolderDialog` y `AdminFileUploadDialog` con una única fuente, la colección de archivos y carpetas de la configuración del proyecto abierto. El encabezado «Archivos» vuelve a la raíz. Se conservan la expansión, la búsqueda jerárquica, los estados de carga, error y vacío y los controles accesibles.
+- Junto al árbol, la tabla presenta selección, nombre, versión, tipo, peso, fecha, autor y acciones. El tipo filtra y el peso y la fecha ordenan dentro de la carpeta activa. El estado vacío reutiliza `EmptyState` con «Añadir» y «Actualizar». «Nuevo» fija el destino al abrir el diálogo. El mismo diálogo permite reemplazar una versión cuando la política de revisión lo permite.
+- El árbol y la tabla se apilan bajo 720 px de contenedor. Cada región conserva su propio desplazamiento y el encabezado de fila mantiene el nombre a mano al desplazar la tabla. Las carpetas de fase se distinguen por su número cuando hay nombres hermanos iguales.
+
 ### Formularios de Configuración y Nuevo proyecto
 
 - La composición responsive depende del espacio disponible tras el riel y el padding,
@@ -527,7 +533,7 @@ a una intervención independiente de la validación del contrato del riel.
   avatar y selector de tema bajan bajo su texto, y los interruptores de Preferencias se
   quedan en la fila con la descripción (b3) ajustada en varias líneas, como Figma móvil.
 - Nuevo Proyecto usa Figma `3727:619722` (general oscuro, par claro `3727:618980`), `3727:619723` (seguimiento),
-  `3727:619726` (archivos), `3727:619728` (garantías) y `3727:620637` (general móvil).
+  `3727:619727` (archivos), `3727:619728` (garantías) y `3727:620637` (general móvil).
   Sustituye el menú vertical del prototipo por `ProgressStepBase` en cuatro etapas visibles,
   con cabecera «Modo Edición» y acciones en el pie. Los campos generales ocupan hasta tres
   columnas de 320 px y los textos técnicos dos columnas de ancho flexible. El formulario reduce

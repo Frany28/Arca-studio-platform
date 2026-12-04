@@ -1091,6 +1091,14 @@ Migración `20261113120000_project_draft_configuration` (aditiva: textos de conf
 
 **Requisitos de PostgreSQL fuera de draft.** `chk_projects_draft_requirements` exige `start_date`, `project_type`, `location` y `has_plans`; la finalización los garantiza. Pruebas: `tests/projectDraftMigration.test.js`, `tests/projectDraftVisibility.test.js`, `tests/quoteRoutes.test.js` y `tests/projectDraftQuotes.integration.test.js` (PostgreSQL desechable: migración sobre datos existentes, rollback, concurrencia e idempotencia).
 
+#### Carpetas vinculadas a fases de Seguimiento
+
+La configuración consulta exclusivamente `project_folders` y `files` del proyecto solicitado por un administrador. `projectStageFolderService` sincroniza las fases persistidas con `projectStageFolderRepository` en la transacción de Seguimiento, bajo el bloqueo de `projects`. Cada fase tiene una carpeta bajo `renders.images`, `renders.videos`, `renders.models` y `documents`. `(project_id, stage_id, parent_id)` identifica de forma única la ubicación y una FK compuesta exige que la fase pertenezca al mismo proyecto. La migración completa las cuatro ramas necesarias de proyectos históricos y conserva las carpetas con claves del catálogo y las personalizadas.
+
+Actualizar el nombre escribe sobre la misma carpeta. Los homónimos por fase y los del catálogo pueden coexistir. Las carpetas administradas se protegen en los endpoints generales y de configuración. Retirar una fase con un archivo o una subcarpeta, incluso histórica, devuelve un error en `body.stages` y revierte el guardado. Sin dependencias se marcan la fase y sus carpetas con `deleted_at`. El guardado de una fase, sus carpetas y el avance mantiene una sola transacción.
+
+Un archivo deriva su `stageId` de su carpeta o de una antecesora, sin duplicar el vínculo en `files` o `file_versions`. La subida desde el borrador usa la misma clasificación y reglas de contenido que el gestor. Ambas vuelven a validar el destino con el proyecto bloqueado. Versionar reutiliza el servicio de versiones y conserva el vínculo. El detalle entrega `stageId` a usuarios con acceso directo, únicamente para las filas que ya pasaron el filtro de audiencias. La galería pública conserva su contrato.
+
 #### Aplicación segura de la migración de configuración
 
 Este procedimiento pertenece a la Fase 1.1 y queda registrado en esta documentación versionada. Su ejecución sobre una base compartida requiere autorización de aplicación. Se conserva `20261113120000_project_draft_configuration/migration.sql` con SHA-256 `7e5aa94035425b39ea49d325c0c9eba050b44c3c3b8c53ecaeb06eeea2475635`. Las restricciones del archivo original ya se crean validadas y las correcciones de fechas y errores pertenecen a la aplicación, por lo que esta subfase requiere cero migraciones posteriores.

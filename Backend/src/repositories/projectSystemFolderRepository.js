@@ -21,11 +21,11 @@ const INSERT_LEVEL_SQL = `
   on conflict (project_id, system_key) where system_key is not null and deleted_at is null do nothing
 `;
 
-// Carpetas vigentes del proyecto (también personalizadas) para detectar conflictos de nombre.
+// Solo las carpetas sin fase comparten el índice de nombres con las del catálogo.
 const PROJECT_FOLDERS_SQL = `
   select id, parent_id, system_key, name
   from public.project_folders
-  where project_id = $1 and deleted_at is null
+  where project_id = $1 and deleted_at is null and stage_id is null
 `;
 
 const SYSTEM_TREE_SQL = `

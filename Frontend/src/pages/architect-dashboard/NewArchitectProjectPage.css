@@ -28,6 +28,25 @@
   min-width: 0;
 }
 
+.project-configuration-files .configuration-folder-viewport {
+  max-block-size: 184px;
+}
+
+.configuration-file-empty {
+  min-block-size: 300px;
+}
+
+[data-configuration-file-table] tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--color-neutral-100);
+}
+
+[data-configuration-file-table] td,
+[data-configuration-file-table] th {
+  padding-inline: 16px;
+}
+
 .project-configuration-grid--technical > * {
   max-width: none;
 }
@@ -90,14 +109,24 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .project-configuration-files {
-    grid-template-columns: minmax(180px, 31%) minmax(0, 1fr);
-    gap: 24px;
-  }
-
   .project-configuration-date-pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+}
+
+@container project-configuration (min-width: 720px) {
+  .project-configuration-files {
+    grid-template-columns: minmax(0, 31%) minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .project-configuration-files .configuration-folder-viewport {
+    max-block-size: 752px;
+  }
+
+  .configuration-file-empty {
+    min-block-size: 678px;
   }
 }
 

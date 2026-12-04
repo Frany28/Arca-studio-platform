@@ -3,7 +3,8 @@
 // file_versions, objetos de almacenamiento, audiencias ni documentos de cotizaciones.
 
 /**
- * Lee los proyectos vigentes con sus carpetas vigentes (predeterminadas y personalizadas).
+ * Lee los proyectos vigentes con las carpetas que comparten nombres con el catálogo.
+ * Las carpetas vinculadas a fases tienen su propia identidad y no participan del plan.
  *
  * @param {{ query: Function }} client - Cliente PostgreSQL.
  * @returns {Promise<{ projects: Array<object>, folders: Array<object> }>} Proyectos y carpetas.
@@ -14,7 +15,7 @@ export async function loadProjectFolders(client) {
     select folder.id, folder.project_id, folder.parent_id, folder.system_key, folder.name
     from public.project_folders folder
     inner join public.projects project on project.id = folder.project_id and project.deleted_at is null
-    where folder.deleted_at is null
+    where folder.deleted_at is null and folder.stage_id is null
     order by folder.project_id, folder.id`);
   return { folders: folders.rows, projects: projects.rows };
 }

@@ -78,7 +78,7 @@ function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
       <TreeRow
         key={folder.id}
         depth={depth}
-        label={folder.name}
+        label={folder.displayName || folder.name}
         selected={selected}
         expanded={state.isExpanded(key)}
         hasChildren={folder.children.length > 0}
@@ -99,7 +99,7 @@ function FolderNodes({ ancestors = [], depth, nodes, project, state }) {
  * @param {Object} props - Ramas, expansión inicial, selección y acciones.
  * @returns {import("react").ReactElement} Lista anidada.
  */
-function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle, searchExpanded, searching, selection }) {
+function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle, searchExpanded, searching, selection, scoped }) {
   const [overrides, setOverrides] = useState(() => new Map());
   const isExpanded = (key) => overrides.get(key) ?? (expanded.has(key) || searchExpanded.has(key));
   const toggle = (key) => {
@@ -107,6 +107,14 @@ function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle,
     else onToggle(key);
   };
   const state = { actionsDisabled, isExpanded, onSelect, onToggle: toggle, searching, selection };
+
+  if (scoped) {
+    return (
+      <ul className="flex flex-col gap-[12px] pt-[4px]" aria-label="Carpetas del proyecto">
+        {branches.map(({ project, roots }) => <FolderNodes key={project.id} depth={0} nodes={roots} project={project} state={state} />)}
+      </ul>
+    );
+  }
 
   return (
     <ul className="flex flex-col gap-[12px] pt-[4px]" aria-label="Proyectos y carpetas">
@@ -144,7 +152,7 @@ function TreeBranches({ actionsDisabled, branches, expanded, onSelect, onToggle,
  * @param {Object} props - Árbol (useAdminFilesTree), selección, carpetas expandidas y callbacks.
  * @returns {import("react").ReactElement} Columna del árbol.
  */
-function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, onToggle, selection, tree }) {
+function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, onToggle, selection, tree, scoped = false }) {
   const { viewportRef, scrollState, hasOverflow, syncScrollState, handlePositionChange } = useVerticalScrollBar();
   const project = tree.getProject(selection.projectId);
   const selectedFolder = project?.folders.find((folder) => folder.id === selection.folderId) || null;
@@ -166,7 +174,7 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
 
   let content;
   if (branches.length) {
-    content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} {...{ actionsDisabled, expanded, onSelect, onToggle, selection }} />;
+    content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} {...{ actionsDisabled, expanded, onSelect, onToggle, selection, scoped }} />;
   } else if (tree.loading) {
     content = <Loader preset="adminFilesTree" count={8} label={searching ? "Buscando proyectos y carpetas" : "Cargando proyectos"} />;
   } else if (error) {
@@ -185,15 +193,22 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
   }
 
   return (
-    <aside className="flex min-w-0 flex-col gap-[24px]" aria-labelledby="admin-files-tree-title">
+    <aside className={clsx("flex min-w-0 flex-col", scoped ? "gap-[20px]" : "gap-[24px]")} aria-labelledby="admin-files-tree-title">
       <div className="flex items-center gap-[8px]">
-        <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">Proyectos</h2>
+        <h2 id="admin-files-tree-title" className="text-heading-7 m-0 mr-auto shrink-0 pr-[8px] text-[var(--color-text-200)]">
+          {scoped ? (
+            <button type="button" title="Raíz del proyecto" aria-label="Archivos de la raíz del proyecto"
+              aria-current={project && !selection.folderId ? "true" : undefined} disabled={!project}
+              className="rounded-[var(--radius-2)] focus-visible:outline-2"
+              onClick={() => onSelect({ folderId: null, projectId: project.id }, [], project)}>Archivos</button>
+          ) : "Proyectos"}
+        </h2>
         <div className="min-w-0 flex-1 basis-[182px]">
           <Input
             type="Default input"
             size="M"
             value={tree.search.query}
-            placeholder="Buscar..."
+            placeholder={scoped ? "Buscar carpeta..." : "Buscar..."}
             maxLength={100}
             showLabel={false}
             showHint={false}
@@ -202,7 +217,8 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
             required={false}
             leftIcon={<SearchNormal1 size="20" color="currentColor" />}
             className="w-full max-w-none"
-            aria-label="Buscar carpetas y proyectos"
+            aria-label={scoped ? "Buscar carpeta" : "Buscar carpetas y proyectos"}
+            disabled={scoped && tree.loading}
             onChange={(event) => tree.search.setQuery(event.target.value)}
           />
         </div>
@@ -216,7 +232,7 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
           showRightIcon={false}
           disabled={actionsDisabled || !canCreateChild}
           tooltip={canCreateChild ? `Nueva carpeta en ${createTargetName}` : createReason}
-          aria-label={canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${createReason}`}
+          aria-label={scoped ? "Nueva carpeta" : canCreateChild ? `Nueva carpeta en ${createTargetName}` : `Nueva carpeta. ${createReason}`}
           onClick={() => onCreateFolder(project, selectedFolder)}
         />
       </div>
@@ -224,7 +240,7 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
       <div className="relative min-h-0">
         <div
           ref={viewportRef}
-          className="max-h-[184px] overflow-y-auto overscroll-contain pr-[16px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden @min-[800px]:max-h-[720px]"
+          className={clsx("max-h-[184px] overflow-y-auto overscroll-contain pr-[16px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", scoped ? "configuration-folder-viewport" : "@min-[800px]:max-h-[720px]")}
           onScroll={syncScrollState}
           data-admin-files-tree-viewport
         >

@@ -198,7 +198,7 @@ export async function listFoldersOfProjects(projectIds) {
   const result = await query(
     `
       select folder.id, folder.project_id, folder.parent_id, folder.system_key,
-        coalesce(catalog.name, folder.name) as name,
+        coalesce(catalog.name, folder.name) as name, folder.stage_id, stage.sort_order as stage_order,
         ((select count(*) from public.files file where file.folder_id = folder.id and ${ACTIVE_FILE_SQL})
           + (select count(*) from public.quote_versions quote_version
              left join public.project_requests request on request.id = quote_version.project_request_id
@@ -206,6 +206,7 @@ export async function listFoldersOfProjects(projectIds) {
                and quote_version.is_current
                and folder.id = (select quote_folder.id from ${quoteFolderSql("folder.project_id", "$4")} quote_folder)))::bigint as file_count
       from public.project_folders folder
+      left join public.project_stages stage on stage.project_id = folder.project_id and stage.id = folder.stage_id
       left join unnest($2::text[], $3::text[]) as catalog(key, name) on catalog.key = folder.system_key
       where folder.project_id = any($1::bigint[]) and folder.deleted_at is null
     `,
@@ -227,7 +228,7 @@ export async function searchFileManagerFolders({ cursor, limit, projectId = null
     `
       with visible as (
         select folder.id, folder.project_id, folder.parent_id, folder.system_key,
-          coalesce(catalog.name, folder.name) as name, lower(coalesce(catalog.name, folder.name)) as sort_name,
+          coalesce(catalog.name, folder.name) as name, lower(coalesce(catalog.name, folder.name)) as sort_name, folder.stage_id,
           project.name as project_name, client.name as client_name
         from public.project_folders folder
         inner join public.projects project on project.id = folder.project_id and project.deleted_at is null
@@ -422,7 +423,7 @@ export async function findFolderUploadTarget({ folderId, projectId }, executor =
         union all
         select parent.id, parent.parent_id, parent.system_key, chain.depth + 1
         from public.project_folders parent inner join chain on parent.id = chain.parent_id
-        where chain.depth < 64
+        where chain.depth < 64 and parent.project_id = $2::bigint and parent.deleted_at is null
       )
       select
         (select chain.system_key from chain where chain.depth = 0) as system_key,

@@ -235,7 +235,7 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
       </nav>
       <h2 ref={headingRef} tabIndex={-1} id="configuration-section-title" className="sr-only">{CONFIGURATION_STEPS[index].label}</h2>
       {message ? <p role="alert" className="mb-[16px] text-body-3 text-[var(--color-danger-100)]">{message}</p> : null}
-      {step === "files" ? <ConfigurationFiles projectId={projectId} projectName={saved.general.name} disabled={busy} /> : null}
+      {step === "files" ? <ConfigurationFiles key={projectId} projectId={projectId} projectName={saved.general.name} disabled={busy} /> : null}
       <form noValidate aria-labelledby="configuration-section-title" ref={contentRef} onSubmit={submit} aria-busy={busy || undefined}>
         <fieldset disabled={busy} className="min-w-0">
           {step === "general" ? <ArchitectProjectInformationForm disabled={busy} errors={errors} form={forms.general} projectId={projectId} onChange={update} /> : null}

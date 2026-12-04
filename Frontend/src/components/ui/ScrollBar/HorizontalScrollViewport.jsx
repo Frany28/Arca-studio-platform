@@ -14,7 +14,7 @@ import ScrollBar from "./ScrollBar.jsx";
  * @param {string} props.scrollBarLabel - Nombre accesible del ScrollBar.
  * @returns {import("react").ReactElement} Viewport y ScrollBar.
  */
-function HorizontalScrollViewport({ children, scrollBarLabel }) {
+function HorizontalScrollViewport({ children, scrollBarLabel, keyboardRegionLabel }) {
   const { viewportRef, scrollState, hasOverflow, syncScrollState, handlePositionChange } = useHorizontalScrollBar();
 
   return (
@@ -23,6 +23,9 @@ function HorizontalScrollViewport({ children, scrollBarLabel }) {
         ref={viewportRef}
         className="w-full overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
         data-horizontal-scroll-viewport
+        tabIndex={keyboardRegionLabel && hasOverflow ? 0 : undefined}
+        role={keyboardRegionLabel ? "region" : undefined}
+        aria-label={keyboardRegionLabel}
         onScroll={syncScrollState}
       >
         {children}

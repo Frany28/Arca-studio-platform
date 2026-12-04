@@ -53,7 +53,7 @@ function createDatabase() {
     if (text.startsWith("select id, status, client_id from public.projects")) {
       return result([1, 2].includes(Number(params[0])) ? [{ client_id: "4", id: String(params[0]), status: "in_process" }] : []);
     }
-    if (text.startsWith("select id, parent_id, system_key from public.project_folders")) {
+    if (text.startsWith("select id, parent_id, system_key, stage_id from public.project_folders")) {
       const folder = state.folders.find((candidate) => candidate.id === Number(params[0]) && Number(params[1]) === 1 && !candidate.deleted);
       return result(folder ? [{ id: String(folder.id), parent_id: folder.parentId === null ? null : String(folder.parentId), system_key: folder.systemKey }] : []);
     }

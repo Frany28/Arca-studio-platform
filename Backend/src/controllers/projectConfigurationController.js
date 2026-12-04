@@ -1,4 +1,4 @@
-import { uploadProjectFile } from "../repositories/fileRepository.js";
+import { storeFileManagerFile } from "../services/fileManagerUploadService.js";
 import { runUpload, uploadPolicies } from "../services/fileUploadService.js";
 import {
   assertDraftUploadTarget,
@@ -106,7 +106,7 @@ export async function postConfigurationFile(req, res, next) {
      * @returns {Promise<object>} Archivo registrado.
      */
     function storeDraftFile(upload) {
-      return uploadProjectFile({ ...upload, configuringDraft: true, folderId, projectId, user: req.user });
+      return storeFileManagerFile({ draftOnly: true, folderId, projectId, upload, user: req.user });
     }
     const file = await runUpload({ operation: storeDraftFile, policy: uploadPolicies.document, req });
     sendPrivate(res, 201, { file });

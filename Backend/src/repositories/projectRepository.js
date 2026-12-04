@@ -4,6 +4,7 @@ import { normalizeProjectStatus, PROJECT_STATUS } from "../domain/projectStatus.
 import { pageResult, preciseCursorTimestampSql } from "../utils/pagination.js";
 import { nonDraftProjectCondition } from "../utils/projectDraftVisibility.js";
 import { buildVisibleFileVersionSql } from "../utils/projectFileAudienceSql.js";
+import { PROJECT_STAGE_FOLDER_SCOPE_SQL } from "./projectStageFolderRepository.js";
 
 /**
  * Transforma el valor de number a la representación pública esperada.
@@ -113,6 +114,7 @@ function toPublicProjectFile(file) {
     fileCategory: file.file_category,
     id: Number(file.id),
     size: file.file_size === null ? null : Number(file.file_size),
+    ...(file.stage_id == null ? {} : { stageId: Number(file.stage_id) }),
     title: file.title,
     uploadedBy: file.uploader_id
       ? {
@@ -613,12 +615,14 @@ async function findProjectDetailByConditionForUser({
       )),
       query(
         `
+          ${PROJECT_STAGE_FOLDER_SCOPE_SQL}
           select
             file.id,
             file.title,
             file.description,
             ${galleryAudience.fileTypeSql} as file_type,
             file.file_category,
+            case when $5::boolean then phase_scope.stage_id end as stage_id,
             ${galleryAudience.versionNumberSql} as current_version,
             version.id as current_version_id,
             version.file_extension,
@@ -632,6 +636,7 @@ async function findProjectDetailByConditionForUser({
             uploader.profile_photo_url as uploader_profile_photo_url
           from public.files file
           join public.projects p on p.id = file.project_id
+          left join stage_folder_scope phase_scope on phase_scope.id = file.folder_id
           ${galleryAudience.join}
           left join public.users uploader
             on uploader.id = file.uploaded_by
@@ -651,12 +656,14 @@ async function findProjectDetailByConditionForUser({
       ),
       queryWhen(hasDirectAccess, () => query(
         `
+          ${PROJECT_STAGE_FOLDER_SCOPE_SQL}
           select
             file.id,
             file.title,
             file.description,
             ${recentAudience.fileTypeSql} as file_type,
             file.file_category,
+            phase_scope.stage_id,
             ${recentAudience.versionNumberSql} as current_version,
             version.id as current_version_id,
             version.file_extension,
@@ -670,6 +677,7 @@ async function findProjectDetailByConditionForUser({
             uploader.profile_photo_url as uploader_profile_photo_url
           from public.files file
           join public.projects p on p.id = file.project_id
+          left join stage_folder_scope phase_scope on phase_scope.id = file.folder_id
           ${recentAudience.join}
           left join public.users uploader
             on uploader.id = file.uploaded_by

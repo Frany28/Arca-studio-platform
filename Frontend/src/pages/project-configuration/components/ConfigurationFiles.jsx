@@ -1,45 +1,34 @@
 import { useEffect, useState } from "react";
-import { Folder2 } from "iconsax-react";
 import { api } from "../../../api/http.js";
-import Button from "../../../components/ui/Button/Button.jsx";
-import Input from "../../../components/ui/Input/Input.jsx";
-import Loader from "../../../components/ui/Loader/Loader.jsx";
-import { formatStorage } from "../../../utils/fileMetrics.js";
+import { STAGE_FOLDER_PARENT_KEYS } from "../../../../../Backend/src/domain/projectFolderCatalog.js";
+import AdminFilesTree from "../../admin-files/components/AdminFilesTree.jsx";
+import AdminFileFolderDialog from "../../admin-files/components/AdminFileFolderDialog.jsx";
 import AdminFileUploadDialog from "../../admin-files/components/AdminFileUploadDialog.jsx";
-import { configurationFieldProps } from "../utils/projectConfigurationForm.js";
+import { findConfigurationFolderHits } from "../utils/configurationFilePresentation.js";
+import ConfigurationFileList from "./ConfigurationFileList.jsx";
 
-/** Construye rutas legibles usando la jerarquía que devuelve el proyecto. */
-function folderPath(folder, byId) {
-  const names = [folder.name];
-  const seen = new Set([folder.id]);
-  let parent = byId.get(folder.parentId);
-  while (parent && !seen.has(parent.id)) {
-    names.unshift(parent.name);
-    seen.add(parent.id);
-    parent = byId.get(parent.parentId);
-  }
-  return names.join(" / ");
-}
+const EXPANDED_SYSTEM_FOLDERS = new Set(["renders", ...STAGE_FOLDER_PARENT_KEYS]);
 
-/** Gestiona archivos del borrador dentro de su carpeta seleccionada. */
+/** Lee y prepara únicamente los archivos del proyecto seleccionado en Nuevo Proyecto. */
 export default function ConfigurationFiles({ projectId, projectName, disabled }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [folderId, setFolderId] = useState(null);
   const [folderSearch, setFolderSearch] = useState("");
-  const [search, setSearch] = useState("");
-  const [upload, setUpload] = useState(false);
-  const [newFolder, setNewFolder] = useState(null);
-  const [addingFolder, setAddingFolder] = useState(false);
+  const [expanded, setExpanded] = useState(null);
+  const [dialog, setDialog] = useState(null);
   const reload = () => setRevision((value) => value + 1);
+
   useEffect(() => {
     const controller = new AbortController();
     api.projectConfiguration.listFiles({ projectId, signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted) {
-        setData(result);
-        setError("");
-      }
+      if (controller.signal.aborted) return;
+      setData(result);
+      setError("");
+      setExpanded((current) => current ?? new Set(result.folders
+        .filter((folder) => EXPANDED_SYSTEM_FOLDERS.has(folder.systemKey))
+        .map((folder) => `f:${folder.id}`)));
     }).catch((failure) => {
       if (!controller.signal.aborted) setError(failure.message);
     });
@@ -47,97 +36,61 @@ export default function ConfigurationFiles({ projectId, projectName, disabled })
   }, [projectId, revision]);
 
   const folders = data?.folders ?? [];
-  const byId = new Map(folders.map((folder) => [folder.id, folder]));
-  const selected = byId.get(folderId) ?? null;
-  const visibleFiles = (data?.files ?? []).filter((file) => (file.folderId ?? null) === (selected?.id ?? null)
-    && file.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const project = { id: projectId, name: projectName, folders, status: "draft" };
+  const selected = folders.find((folder) => folder.id === folderId) ?? null;
+  const term = folderSearch.trim().toLocaleLowerCase();
+  const loading = !data && !error;
+  const tree = {
+    error, loading, retry: reload,
+    getProject: () => data ? project : null,
+    projects: data ? [project] : [],
+    projectHits: [],
+    folderHits: term && data ? findConfigurationFolderHits(project, term) : [],
+    search: { query: folderSearch, applied: term, error, setQuery: setFolderSearch },
+  };
 
-  async function addFolder(event) {
-    event.preventDefault();
-    if (addingFolder || !newFolder.trim()) return;
-    setAddingFolder(true);
-    setError("");
+  async function addFolder(name) {
     try {
-      const { folder } = await api.projectConfiguration.createFolder({ projectId, parentId: selected?.id ?? null, name: newFolder.trim() });
+      const { folder } = await api.projectConfiguration.createFolder({ projectId, parentId: dialog.parent?.id ?? null, name });
+      setExpanded((current) => new Set([...current, `f:${dialog.parent?.id}`]));
+      setFolderSearch("");
       setFolderId(folder.id);
-      setNewFolder(null);
+      setDialog(null);
       reload();
+      return { ok: true };
     } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setAddingFolder(false);
+      return { ok: false, message: failure.message, fieldError: failure.fields?.["body.name"] };
     }
   }
 
   return (
-    <section className="flex flex-col gap-[16px]" aria-label="Gestión de archivos">
-      {error ? <div role="alert" className="text-body-3 text-[var(--color-danger-100)]">{error} <button type="button" className="underline" onClick={reload}>Actualizar archivos</button></div> : null}
-      {data || !error ? (
-        <div className="project-configuration-files">
-          <aside className="flex min-w-0 flex-col gap-[12px]" aria-label="Carpetas del proyecto">
-            <div className="flex items-end gap-[8px]">
-              <Input {...configurationFieldProps("Buscar carpeta")} value={folderSearch} disabled={!data}
-                onChange={(event) => setFolderSearch(event.target.value)} />
-              <Button theme="Primary" type="Outline" size="S" fitContent onClick={() => setNewFolder("")} disabled={disabled || !data}>Nueva carpeta</Button>
-            </div>
-            {!data ? (
-              <Loader preset="adminFilesTree" count={4} label="Cargando carpetas del proyecto" />
-            ) : (
-              <ul className="max-h-[390px] overflow-y-auto text-body-3">
-                {[{ id: null, name: "Raíz del proyecto" }, ...folders].map((folder) => {
-                  const label = folder.id ? folderPath(folder, byId) : folder.name;
-                  if (!label.toLocaleLowerCase().includes(folderSearch.trim().toLocaleLowerCase())) return null;
-                  return <li key={folder.id ?? "root"}><button type="button" aria-pressed={(selected?.id ?? null) === folder.id}
-                    className="flex w-full items-start gap-[8px] rounded-[var(--radius-2)] px-[12px] py-[8px] text-left break-words hover:bg-[var(--color-neutral-200)] aria-pressed:bg-[var(--color-neutral-200)]"
-                    onClick={() => setFolderId(folder.id)}><Folder2 size="18" color="currentColor" className="shrink-0" aria-hidden="true" /><span className="min-w-0">{label}</span></button></li>;
-                })}
-              </ul>
-            )}
-          </aside>
-          <div className="flex min-w-0 flex-col gap-[16px]">
-            <div className="flex items-end gap-[8px]">
-              <Input {...configurationFieldProps("Buscar archivo")} value={search} disabled={!data} onChange={(event) => setSearch(event.target.value)} />
-              <Button theme="Primary" type="Solid" size="M" fitContent disabled={disabled || !data} onClick={() => setUpload(true)}>Nuevo</Button>
-            </div>
-            {!data ? (
-              <Loader preset="projectConfigurationFiles" count={4} label="Cargando archivos del proyecto" />
-            ) : (
-              <div className="overflow-x-auto rounded-[var(--radius-3)] border border-[var(--color-neutral-200)]" tabIndex={0} role="region" aria-label="Archivos de la carpeta">
-                <table className="w-full min-w-[420px] text-left text-body-3">
-                  <thead className="bg-[var(--color-neutral-200)]"><tr>
-                    {["Nombre", "Versión", "Tipo", "Peso", "Subido por", "Acciones"].map((label) => <th key={label} scope="col" className="p-[12px]">{label}</th>)}
-                  </tr></thead>
-                  <tbody>
-                    {visibleFiles.map((file) => <tr key={file.id} className="border-t border-[var(--color-neutral-200)]">
-                      <th scope="row" className="break-all p-[12px] font-normal">{file.name}</th>
-                      <td className="p-[12px]">{file.version ? `v${file.version}` : "—"}</td>
-                      <td className="p-[12px]">{file.fileType || "—"}</td>
-                      <td className="whitespace-nowrap p-[12px]">{file.size == null ? "—" : formatStorage(file.size)}</td>
-                      <td className="p-[12px]">{file.uploadedBy || "—"}</td>
-                      <td className="p-[12px]">
-                        <a className="underline" aria-label={`Abrir ${file.name} en una pestaña nueva`}
-                          href={api.projects.getFileContentUrl({ fileId: file.id, projectId, versionId: file.versionId })}
-                          target="_blank" rel="noopener noreferrer">Abrir</a>
-                      </td>
-                    </tr>)}
-                    {visibleFiles.length === 0 ? <tr><td colSpan={6} className="p-[16px]">No hay archivos en esta vista.</td></tr> : null}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
+    <section className="flex min-w-0 flex-col gap-[16px]" aria-label="Gestión de archivos">
+      {error && data ? <p role="alert" className="text-body-3 text-[var(--color-danger-100)]">{error} <button type="button" className="underline" onClick={reload}>Actualizar archivos</button></p> : null}
+      <div className="project-configuration-files">
+        <AdminFilesTree scoped actionsDisabled={disabled || !data} expanded={expanded ?? new Set()}
+          selection={{ folderId: selected?.id ?? null, projectId }} tree={tree}
+          onCreateFolder={(chosenProject, parent) => setDialog({ mode: "create", project: chosenProject, parent })}
+          onSelect={(choice, path) => {
+            setFolderId(choice.folderId);
+            if (path.length) setExpanded((current) => new Set([...current, ...path.map((id) => `f:${id}`)]));
+          }}
+          onToggle={(key) => setExpanded((current) => {
+            const next = new Set(current);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+          })} />
+        <ConfigurationFileList key={selected?.id ?? "root"} disabled={disabled} error={error}
+          files={data?.files ?? null} folder={selected} project={project} reload={reload}
+          onError={setError} onUpload={() => setDialog({ mode: "configuration", project, folder: selected })}
+          onReplace={(file) => setDialog({ mode: "replace", file: { ...file, folderSystemKey: selected?.systemKey ?? null } })} />
+      </div>
+      {dialog?.mode === "create" ? (
+        <AdminFileFolderDialog dialog={dialog} onSubmit={addFolder} onClose={() => setDialog(null)} />
+      ) : dialog ? (
+        <AdminFileUploadDialog mode={dialog.mode} existingFiles={data?.files} file={dialog.file} target={dialog}
+          onClose={() => setDialog(null)} onUploaded={reload} />
       ) : null}
-      {newFolder !== null ? <form onSubmit={addFolder} className="flex flex-wrap items-end gap-[8px]" aria-label="Nueva carpeta">
-        <Input {...configurationFieldProps("Nombre de la carpeta")} required maxLength={120} value={newFolder}
-          onChange={(event) => setNewFolder(event.target.value)} />
-        <Button type="Outline" size="S" fitContent disabled={addingFolder} onClick={() => setNewFolder(null)}>Cancelar carpeta</Button>
-        <Button type="Solid" size="S" fitContent htmlType="submit" disabled={addingFolder || !newFolder.trim()}>Crear carpeta</Button>
-      </form> : null}
-      {upload ? <AdminFileUploadDialog mode="configuration" existingFiles={data?.files} target={{
-        project: { id: projectId, name: projectName, folders },
-        folder: selected,
-      }} onClose={() => setUpload(false)} onUploaded={reload} /> : null}
     </section>
   );
 }

@@ -3,6 +3,8 @@ import { evaluateManagedUpload, resolveManagedFileCategory } from "../domain/fil
 import { ConflictError, NotFoundError } from "../errors/appError.js";
 import { findFolderUploadTarget } from "../repositories/fileManagerRepository.js";
 import { findProjectForFileUpload, uploadProjectFile } from "../repositories/fileRepository.js";
+import { lockProjectForConfiguration } from "../repositories/projectConfigurationRepository.js";
+import { PROJECT_STATUS } from "../domain/projectStatus.js";
 import { assertProjectOperationallyMutable } from "./projectService.js";
 
 // Subida desde el administrador de archivos (Fase 1.2, U3): un archivo nuevo en una carpeta del
@@ -67,11 +69,11 @@ export async function assertFileManagerUploadTarget({ folderId, projectId, user 
  * cuerpo y de nuevo con el proyecto bloqueado (dos cargas simultáneas a la portada no la llenan dos
  * veces); si falla tras la transferencia, `storeThenRecord` elimina el objeto no registrado.
  *
- * @param {{ projectId: number, folderId: number, upload: object, user: object }} request - Carga validada.
+ * @param {{ projectId: number, folderId: number|null, draftOnly?: boolean, upload: object, user: object }} request - Carga validada.
  * @returns {Promise<object>} Archivo registrado con su v1 pendiente (`reviewStatus`, `versionId`).
  * @throws {ConflictError|NotFoundError} Reglas de carpeta, duplicados y estados de solo lectura.
  */
-export async function storeFileManagerFile({ folderId, projectId, upload, user }) {
+export async function storeFileManagerFile({ draftOnly = false, folderId, projectId, upload, user }) {
   const extension = getFileExtension(String(upload.originalName || ""));
   const target = await readTarget({ folderId, projectId });
   assertTargetAccepts(target, extension);
@@ -93,7 +95,13 @@ export async function storeFileManagerFile({ folderId, projectId, upload, user }
    * @returns {Promise<void>}
    */
   async function verifyTarget(client) {
+    if (draftOnly && (await lockProjectForConfiguration(client, projectId))?.status !== PROJECT_STATUS.DRAFT) {
+      throw new ConflictError("PROJECT_NOT_DRAFT", "Solo se puede configurar un proyecto en borrador.");
+    }
     assertTargetAccepts(await readTarget({ folderId, projectId }, client), extension);
   }
-  return uploadProjectFile({ ...upload, configuringDraft: true, folderId, projectId, resolveFileCategory, reviewRequired: true, user, verifyTarget });
+  return uploadProjectFile({
+    ...upload, configuringDraft: true, folderId, projectId, resolveFileCategory,
+    reviewRequired: draftOnly ? undefined : true, user, verifyTarget,
+  });
 }

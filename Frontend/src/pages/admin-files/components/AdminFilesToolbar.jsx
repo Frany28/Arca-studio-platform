@@ -18,10 +18,10 @@ import Input from "../../../components/ui/Input/Input.jsx";
  * @param {boolean} [props.rejected=false] - Usa el alto exterior de 40 px de Rechazados.
  * @returns {import("react").ReactElement} Barra de herramientas.
  */
-function AdminFilesToolbar({ newAction = null, onQueryChange, query, rejected = false }) {
+function AdminFilesToolbar({ newAction = null, onQueryChange, query, rejected = false, scoped = false, loading = false }) {
   return (
     <div className={`flex flex-wrap items-center gap-x-[12px] gap-y-[16px] ${rejected ? "" : "-my-[2px]"}`} data-admin-files-toolbar>
-      <div className="min-w-[200px] max-w-[320px] flex-1 max-[767px]:max-w-none max-[767px]:basis-full">
+      <div className={scoped ? "min-w-[120px] max-w-[320px] flex-1" : "min-w-[200px] max-w-[320px] flex-1 max-[767px]:max-w-none max-[767px]:basis-full"}>
         <Input
           type="Default input"
           size="M"
@@ -34,12 +34,13 @@ function AdminFilesToolbar({ newAction = null, onQueryChange, query, rejected = 
           required={false}
           leftIcon={<SearchNormal1 size="20" color="currentColor" />}
           className={`w-full max-[767px]:max-w-none ${rejected ? "[&_[data-input-shell]]:h-[40px]" : ""}`}
-          aria-label="Buscar archivos por nombre"
+          aria-label={scoped ? "Buscar archivo" : "Buscar archivos por nombre"}
+          disabled={loading}
           onChange={(event) => onQueryChange(event.target.value)}
         />
       </div>
       {newAction ? (
-        <span className="ml-auto inline-flex max-[767px]:ml-0 max-[767px]:w-full">
+        <span className={scoped ? "ml-auto inline-flex" : "ml-auto inline-flex max-[767px]:ml-0 max-[767px]:w-full"}>
           <Button
             theme="Primary"
             type="Solid"
@@ -50,8 +51,8 @@ function AdminFilesToolbar({ newAction = null, onQueryChange, query, rejected = 
             showRightIcon={false}
             disabled={Boolean(newAction.disabledReason)}
             tooltip={newAction.disabledReason || "Subir archivos a la carpeta seleccionada"}
-            aria-label={newAction.disabledReason ? `Nuevo archivo. ${newAction.disabledReason}` : "Nuevo archivo"}
-            className="max-[767px]:!w-full"
+            aria-label={scoped ? "Nuevo" : newAction.disabledReason ? `Nuevo archivo. ${newAction.disabledReason}` : "Nuevo archivo"}
+            className={scoped ? undefined : "max-[767px]:!w-full"}
             onClick={newAction.onClick}
           >
             Nuevo

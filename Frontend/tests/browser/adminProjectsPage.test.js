@@ -54,7 +54,7 @@ async function openPage(context, { theme = "light", projects = PROJECTS, request
       }
       const isJson = route.request().headers()["content-type"]?.includes("application/json");
       const response = await onMutation({
-        method: route.request().method(), pathname,
+        method: route.request().method(), pathname, query: new URL(route.request().url()).searchParams,
         body: isJson ? route.request().postDataJSON() : route.request().postDataBuffer(),
       });
       return route.fulfill(response);
@@ -507,6 +507,90 @@ test("Seguimiento: el avance manual se valida, guarda y recalcula con las fases 
   assert.equal(await overallProgress.inputValue(), "30% de avance");
 });
 
+test("Archivos de Nuevo Proyecto: busca por carpeta, sube al destino elegido y conserva el ámbito al cambiar de proyecto", async (context) => {
+  const projects = [
+    { ...PROJECTS[0], id: 420, name: "Borrador archivos", status: "draft" },
+    { ...PROJECTS[1], id: 421, name: "Borrador ajeno", status: "draft" },
+  ];
+  const [current, other] = projects;
+  const endpoint = (id) => `/api/admin/projects/${id}/configuration`;
+  const folders = [
+    { id: 10, parentId: null, name: "Renders e imágenes", systemKey: "renders" },
+    { id: 11, parentId: 10, name: "Imágenes", systemKey: "renders.images" },
+    { id: 12, parentId: 11, name: "Ejecución", stageId: 7 },
+    { id: 13, parentId: null, name: "Documentos", systemKey: "documents" },
+  ];
+  const files = [
+    { id: 21, folderId: 12, name: "fachada.png", version: 1, versionId: 33,
+      extension: "png", fileType: "image/png", size: 42, createdAt: "2026-12-01", uploadedBy: "Ana" },
+    { id: 22, folderId: 13, name: "acta.pdf", version: 1, versionId: 34 },
+  ];
+  const writes = [];
+  const page = await openPage(context, {
+    projects, theme: "dark",
+    onRead: (path) => {
+      if (path === endpoint(current.id)) return { configuration: { ...current, editable: true } };
+      if (path === endpoint(other.id)) return { configuration: { ...other, editable: true } };
+      if (path === `${endpoint(current.id)}/files`) return { folders, files };
+      if (path === `${endpoint(other.id)}/files`) return { folders: [{ id: 61, parentId: null, name: "Documentos del otro" }], files: [] };
+    },
+    onMutation: ({ pathname, query, body }) => {
+      writes.push({ pathname, folderId: query.get("folderId") });
+      assert.equal(pathname, `${endpoint(current.id)}/files`);
+      assert.equal(query.get("folderId"), "12");
+      assert.match(body.toString(), /^%PDF-/);
+      const file = { id: 23, folderId: 12, name: "detalle.pdf", version: 1, versionId: 35 };
+      files.push(file);
+      return { status: 201, json: { file } };
+    },
+  });
+  const go = (id) => page.goto(`${origin}/dashboard-arquitecto/nuevo-proyecto/${id}?etapa=files`);
+  await go(current.id);
+  const section = page.getByRole("region", { name: "Gestión de archivos", exact: true });
+  if (process.env.ARCA_CONFIGURATION_FILES_CAPTURE) {
+    await setSidebar(page, 1440, false);
+    await section.getByText("No se han subido archivos").waitFor();
+    await page.screenshot({ path: process.env.ARCA_CONFIGURATION_FILES_CAPTURE, fullPage: true });
+  }
+  const folderSearch = section.getByRole("textbox", { name: "Buscar carpeta" });
+  await folderSearch.fill("ejecución");
+  const execution = section.getByRole("button", { name: "Ejecución", exact: true });
+  await execution.click();
+  assert.equal(await execution.getAttribute("aria-current"), "true");
+  assert.equal(await section.getByRole("button", { name: "Documentos", exact: true }).count(), 0);
+  assert.equal(await section.getByRole("link", { name: /Abrir fachada.png/ }).count(), 1);
+  assert.equal(await section.getByRole("link", { name: /Abrir acta.pdf/ }).count(), 0);
+  assert.equal(await section.getByRole("columnheader", { name: "Fecha" }).count(), 1);
+  const fileSearch = section.getByRole("textbox", { name: "Buscar archivo", exact: true });
+  await fileSearch.fill("inexistente");
+  await section.getByText("No se encontraron archivos").waitFor();
+  await fileSearch.clear();
+
+  for (const width of [1440, 900, 375]) {
+    await page.setViewportSize({ width, height: 1024 });
+    const layout = await section.locator(".project-configuration-files").evaluate((element) => ({
+      pageOverflow: document.documentElement.scrollWidth - innerWidth,
+      columns: getComputedStyle(element).gridTemplateColumns.split(" ").length,
+    }));
+    assert.equal(layout.pageOverflow, 0, `${width}px: el scroll permanece dentro de la tabla`);
+    if (width === 1440) assert.equal(layout.columns, 2);
+    if (width === 375) assert.equal(layout.columns, 1);
+  }
+  await section.getByRole("button", { name: "Nuevo", exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "Nuevo archivo" });
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "detalle.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await upload.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await section.getByRole("link", { name: /Abrir detalle.pdf/ }).waitFor();
+  assert.equal(writes.length, 1);
+
+  await go(other.id);
+  await section.getByRole("button", { name: "Documentos del otro", exact: true }).waitFor();
+  assert.equal(await section.getByRole("button", { name: "Ejecución", exact: true }).count(), 0);
+  assert.equal(await section.getByRole("link", { name: /Abrir fachada.png|Abrir detalle.pdf/ }).count(), 0);
+});
+
 test("Gestión: carga, vacío y error conservan su contexto y acción de reintento", async (context) => {
   const loading = await openPage(context, { hold: true });
   assert.equal(await loading.getByText("Cargando proyectos", { exact: true }).count(), 1);
@@ -643,7 +727,7 @@ test("Nuevo Proyecto: muestra el loader compartido al abrir Seguimiento y al car
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
 
   files.resolve({ files: [], folders: [] });
-  await page.getByText("No hay archivos en esta vista.").waitFor();
+  await page.getByText("No se han subido archivos").waitFor();
   await fileLoader.waitFor({ state: "detached" });
   assert.equal(await fileSearch.isEnabled(), true);
 });

@@ -35,6 +35,11 @@ const REVIEW_COLUMNS = Object.freeze([
 export const ADMIN_FILES_NAME_MIN_WIDTH = 200;
 const REVIEW_NAME_MIN_WIDTH = 160;
 const REJECTED_FLEX_COLUMN_MIN_WIDTH = 124;
+const CONFIGURATION_COLUMNS = Object.freeze([
+  { id: "selection", width: 48 }, { id: "name", width: null }, { id: "version", width: 96 },
+  { id: "type", width: 90 }, { id: "size", width: 90 }, { id: "date", width: 112 },
+  { id: "uploadedBy", width: 140 }, { id: "actions", width: 136 },
+]);
 
 // Figma 3727:683752 (1104 px): Nombre es fijo; las otras siete columnas se reparten el resto.
 const REJECTED_COLUMNS = Object.freeze(BASE_COLUMNS.map(({ id }) => ({
@@ -48,7 +53,8 @@ const REJECTED_COLUMNS = Object.freeze(BASE_COLUMNS.map(({ id }) => ({
  * @param {{ showProject: boolean, review?: boolean, rejected?: boolean }} options - Presentación.
  * @returns {ReadonlyArray<{id: string, width: number|null}>} Columnas en orden.
  */
-export function getAdminFilesColumns({ review = false, rejected = false, showProject }) {
+export function getAdminFilesColumns({ configuration = false, review = false, rejected = false, showProject }) {
+  if (configuration) return CONFIGURATION_COLUMNS;
   if (rejected) return REJECTED_COLUMNS;
   if (review) return REVIEW_COLUMNS;
   return BASE_COLUMNS.filter((column) => showProject || column.id !== "project");
@@ -61,7 +67,7 @@ export function getAdminFilesColumns({ review = false, rejected = false, showPro
  * @returns {number} Píxeles.
  */
 export function getAdminFilesTableMinWidth(options) {
-  const nameMinWidth = options.review ? REVIEW_NAME_MIN_WIDTH : ADMIN_FILES_NAME_MIN_WIDTH;
+  const nameMinWidth = options.configuration ? 120 : options.review ? REVIEW_NAME_MIN_WIDTH : ADMIN_FILES_NAME_MIN_WIDTH;
   const flexibleMinWidth = options.rejected ? REJECTED_FLEX_COLUMN_MIN_WIDTH : nameMinWidth;
   return getAdminFilesColumns(options).reduce((total, column) => total + (column.width ?? flexibleMinWidth), 0);
 }

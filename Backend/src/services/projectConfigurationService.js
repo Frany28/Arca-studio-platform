@@ -353,13 +353,13 @@ export async function createProjectFolder({ name, parentId, projectId, user }) {
 }
 
 /**
- * Crea el error público de una operación sobre una carpeta predeterminada del catálogo.
- * La API rechaza renombrarlas o eliminarlas (Fase 1.2) y no ofrece ninguna ruta para mover carpetas.
+ * Crea el error público al intentar renombrar o retirar una carpeta administrada.
+ * Las ubicaciones derivadas de una fase se actualizan desde Seguimiento.
  *
  * @returns {ConflictError} Error 409 PROJECT_FOLDER_PROTECTED.
  */
 function createProtectedFolderError() {
-  return new ConflictError("PROJECT_FOLDER_PROTECTED", "Las carpetas predeterminadas del proyecto no se pueden renombrar ni eliminar.");
+  return new ConflictError("PROJECT_FOLDER_PROTECTED", "Esta carpeta está protegida. Las carpetas de fase se gestionan desde Seguimiento.");
 }
 
 /**

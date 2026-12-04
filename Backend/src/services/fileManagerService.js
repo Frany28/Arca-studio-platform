@@ -88,6 +88,7 @@ function foldersByProject(rows) {
       id: Number(row.id),
       name: row.name,
       parentId: row.parent_id === null ? null : Number(row.parent_id),
+      ...(row.stage_id == null ? {} : { stageId: Number(row.stage_id), stageOrder: Number(row.stage_order) }),
       systemKey: row.system_key ?? null,
     };
     grouped.set(projectId, [...(grouped.get(projectId) || []), folder]);
@@ -151,6 +152,7 @@ export async function searchFolders({ cursor, limit, projectId = null, search })
       parentId: row.parent_id === null ? null : Number(row.parent_id),
       path: chains.get(Number(row.id)) || [],
       project: { id: Number(row.project_id), name: row.project_name },
+      ...(row.stage_id == null ? {} : { stageId: Number(row.stage_id) }),
       systemKey: row.system_key ?? null,
     })),
     nextCursor: rows.length > limit && last ? encodeCursor([last.sort_name, String(last.project_id), String(last.id)]) : null,
