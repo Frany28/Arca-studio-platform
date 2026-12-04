@@ -499,7 +499,9 @@ a una intervención independiente de la validación del contrato del riel.
 - Reutiliza `ConfigurationTracking` dentro de `ProjectConfigurationEditor`. No crea otra ruta ni servicios de API: `PUT /admin/projects/:id/configuration/tracking` persiste fechas, fases e hitos existentes.
 - `Input` presenta el porcentaje calculado por `previewProgress`; `InfoHint` explica que depende de las fases finalizadas. No puede editarse directamente.
 - `DateRangeField` es el calendario compartido de Cotizaciones: `single` para la fecha de entrega e hitos, `range` para el tiempo estimado de cada fase. `align="end"` y `monthsShown={1}` mantienen el panel dentro de columnas estrechas; sin fechas muestra «Indefinido».
-- `ConfigurationSelect` representa el estado de cada fase y `Button` sus acciones Agregar/Quitar. Se conservan claves estables por fila y el formulario no recrea el proyecto al navegar.
+- `ConfigurationSelect` representa el estado de cada fase (pendiente, en proceso, finalizado) y `Button` sus acciones Agregar/Quitar. Los controles comunes viven en `ConfigurationScheduleControls.jsx`, `ConfigurationTracking.jsx` presenta Seguimiento y `ConfigurationSchedule.jsx` conserva Garantías; los estados de todas las filas comparten el contrato de la API.
+- «Guardar y continuar» valida nombres y fechas obligatorias de las fases, duplicados exactos, hitos informados y coherencia de la entrega antes de abandonar Seguimiento; el backend valida nuevamente. Los límites son 30 fases y 50 hitos.
+- Los hitos asociados a una fase persistida conservan `stageId`: la interfaz impide eliminar una fase con hitos asociados, evitando una acción que el backend rechazaría. Se conservan los IDs existentes y el orden del listado al guardar.
 - Las filas nuevas usan `project-configuration-row-enter` (180 ms, entrada suave). Respeta `prefers-reduced-motion`. El grid pasa de 3 a 2 y 1 columnas mediante container queries, sin afectar las demás etapas.
 - Las fechas viajan como `YYYY-MM-DD` y los campos de fase no alteran el contrato del backend; el campo «Indefinido» equivale a `null`, no a un valor ficticio.
 
