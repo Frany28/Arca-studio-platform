@@ -15,10 +15,10 @@ export function ScheduleInput({ label, error, type, value, onChange, ...props })
   );
 }
 
-export function ScheduleAddButton({ children, disabled, onClick }) {
+export function ScheduleAddButton({ children, disabled, iconSize = 16, onClick }) {
   return (
     <Button theme="Primary" type="Solid" size="S" fitContent showRightIcon={false}
-      disabled={disabled} iconLeft={<Add size="20" color="currentColor" />} onClick={onClick}>
+      disabled={disabled} iconLeft={<Add size={iconSize} color="currentColor" />} onClick={onClick}>
       {children}
     </Button>
   );
@@ -27,7 +27,7 @@ export function ScheduleAddButton({ children, disabled, onClick }) {
 export function ScheduleRemoveButton({ label, disabled, onClick, plain = false }) {
   return (
     <Button theme="Primary" type="Link" size="S" fitContent showText={false}
-      disabled={disabled} showRightIcon={false} iconLeft={plain ? <span aria-hidden="true" className="text-[20px] font-light leading-none">×</span> : <CloseCircle size="20" color="currentColor" />}
+      disabled={disabled} showRightIcon={false} iconLeft={plain ? <span aria-hidden="true" className="text-[20px] font-light leading-none">×</span> : <CloseCircle size="18" color="currentColor" />}
       aria-label={label} onClick={onClick} />
   );
 }
