@@ -45,7 +45,7 @@ function ProjectDateField({ disabled, error, label, onChange, range = false, req
   return (
     <div className="flex min-w-0 flex-col gap-[8px]">
       <Label label={label} required={required} information={false} state={disabled ? "Disabled" : "Default"} />
-      <DateRangeField align="end" aria-label={label} disabled={disabled} invalid={Boolean(error)}
+      <DateRangeField align="end" monthsShown={1} aria-label={label} disabled={disabled} invalid={Boolean(error)}
         className="min-w-0" placeholder="Indefinido"
         selection={range ? "range" : "single"} value={dates}
         onChange={(selected) => onChange(range
