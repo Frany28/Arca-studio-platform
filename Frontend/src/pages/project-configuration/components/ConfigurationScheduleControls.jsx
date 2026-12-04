@@ -37,7 +37,7 @@ function ScheduleXMark() {
 /** Reutiliza el botón del sistema; la variante plain coincide con el x-mark de Figma. */
 export function ScheduleRemoveButton({ label, disabled, onClick, plain = false }) {
   return (
-    <Button theme="Primary" type={plain ? "Ghost" : "Link"} size="S" fitContent
+    <Button theme="Primary" type={plain ? "Ghost" : "Link"} size={plain ? "M" : "S"} fitContent
       showText={false} disabled={disabled} showRightIcon={false}
       iconLeft={plain ? <ScheduleXMark /> : <CloseCircle size="18" color="currentColor" />}
       aria-label={label} onClick={onClick} />
