@@ -100,13 +100,6 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
                         ...row, startDate: from, endDate: to,
                       } : row),
                     })} />
-                  {stage.status === PROJECT_STATUS.IN_PROCESS ? (
-                    <ScheduleInput label="Avance (%)" name={`stages.${index}.progress`} type="number"
-                      min={0} max={100} step={1} inputMode="numeric"
-                      placeholder={String(DEFAULT_IN_PROCESS_STAGE_PROGRESS)}
-                      disabled={disabled} value={stage.progress}
-                      error={errors[`stages.${index}.progress`]} onChange={update("progress")} />
-                  ) : null}
                 </div>
                 {index > 0 ? (
                   <div className="absolute right-0 top-0">
