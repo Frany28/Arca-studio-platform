@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { normalizeError } from "../src/errors/appError.js";
 import { applyMigration, createIsolatedMigrationDatabase } from "./helpers/isolatedMigrationDatabase.js";
 
 const migration = "20261204120000_project_tracking_identity";
@@ -14,6 +15,8 @@ test("PostgreSQL: conserva el historial, permite retirar fases inconsistentes y 
     stopBefore: migration,
   });
   const { client } = database;
+  const previousDatabaseUrl = process.env.DATABASE_URL;
+  let pool;
   try {
     const roleId = (await client.query("insert into public.roles (code, name) values ('admin', 'Admin') returning id")).rows[0].id;
     const userId = (await client.query("insert into public.users (role_id, email, first_name, last_name, password_hash) values ($1, 'tracking-migration@example.test', 'Tracking', 'Test', '!disabled!') returning id", [roleId])).rows[0].id;
@@ -36,6 +39,22 @@ test("PostgreSQL: conserva el historial, permite retirar fases inconsistentes y 
     await client.query(`insert into public.projects (client_id, created_by, name, status, public_slug)
       values ($1, $2, 'Otro proyecto', 'draft', 'tracking-other-project')`, [clientId, userId]);
 
+    process.env.DATABASE_URL = database.databaseUrl;
+    const [{ getProjectConfiguration }, db] = await Promise.all([
+      import("../src/services/projectConfigurationService.js"),
+      import("../src/config/db.js"),
+    ]);
+    pool = db.pool;
+
+    await assert.rejects(getProjectConfiguration(Number(projectId)), (error) => {
+      const responseError = normalizeError(error);
+      assert.equal(error.code, "42703");
+      assert.equal(responseError.code, "DATABASE_SCHEMA_NOT_READY");
+      assert.equal(responseError.status, 503);
+      assert.equal(responseError.publicMessage, "El servicio no está disponible temporalmente. Intenta de nuevo más tarde.");
+      return true;
+    }, "la lectura real de configuración reproduce el 503 mientras falta project_milestones.sort_order");
+
     // Quitar la única columna nueva permite comparar todas las filas, también las retiradas.
     const readHistory = () => client.query(`select
       (select jsonb_agg(to_jsonb(p) order by id) from public.projects p) as projects,
@@ -50,6 +69,10 @@ test("PostgreSQL: conserva el historial, permite retirar fases inconsistentes y 
     assert.deepEqual(milestones.map((row) => Number(row.id)), [Number(early), Number(late)]);
     assert.ok(milestones.every((row) => Number(row.stage_id) === Number(stageId)));
     assert.deepEqual(milestones.map((row) => Number(row.sort_order)), [1, 2]);
+    const configuration = await getProjectConfiguration(Number(projectId));
+    assert.equal(configuration.id, Number(projectId));
+    assert.deepEqual(configuration.stages.map((row) => row.id), [Number(inverted.id), Number(cancelled.id), Number(valid.id)]);
+    assert.deepEqual(configuration.milestones.map((row) => row.id), [Number(late)]);
     await assert.rejects(client.query(`insert into public.project_stages
       (project_id, name, start_date, end_date) values ($1, 'Inválida', '2027-04-02', '2027-04-01')`, [projectId]), {
       code: "23514", constraint: "chk_project_stages_dates",
@@ -82,6 +105,9 @@ test("PostgreSQL: conserva el historial, permite retirar fases inconsistentes y 
     })), before.stages, "el retiro conserva todas las columnas salvo sus dos marcas de tiempo");
     assert.deepEqual(after.stages[2], before.stages[2], "la fase válida queda intacta");
   } finally {
+    await pool?.end();
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
     await client.query("rollback").catch(() => {});
     await database.drop();
   }
