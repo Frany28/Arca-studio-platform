@@ -4,7 +4,6 @@ import { ExportSquare } from "iconsax-react";
 import AdminPageTitle from "../../../components/AdminPageTitle.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import ProgressStepBase from "../../../components/ui/ProgressStepBase.jsx";
-import ProjectRequestCancelModal from "../../../components/ui/ProjectRequestFlow/ProjectRequestCancelModal.jsx";
 import { useInvalidFieldFocus } from "../../../hooks/useInvalidFieldFocus.js";
 import { useUnsavedChangesGuard } from "../../../hooks/useUnsavedChangesGuard.js";
 import ArchitectProjectInformationForm from "../../architect-dashboard/components/ArchitectProjectInformationForm.jsx";
@@ -13,12 +12,14 @@ import {
   toTrackingForm, toTrackingPayload, toWarrantiesForm, toWarrantiesPayload, validateGeneralForm,
 } from "../utils/projectConfigurationForm.js";
 import ConfigurationFiles from "./ConfigurationFiles.jsx";
+import ConfigurationExitDialog from "./ConfigurationExitDialog.jsx";
 import ConfigurationPreview from "./ConfigurationPreview.jsx";
 import { ConfigurationTracking, ConfigurationWarranties } from "./ConfigurationSchedule.jsx";
 
 export const NEW_PROJECT_PATH = "/dashboard-arquitecto/nuevo-proyecto";
 const MANAGE_PROJECTS_PATH = "/gestion-proyectos";
 const FORM_ADAPTERS = { general: toGeneralForm, tracking: toTrackingForm, warranties: toWarrantiesForm };
+const SECTION_PAYLOADS = { general: toGeneralPayload, tracking: toTrackingPayload, warranties: toWarrantiesPayload };
 
 function initialForms(configuration) {
   return Object.fromEntries(Object.entries(FORM_ADAPTERS).map(([id, toForm]) => [id, toForm(configuration)]));
@@ -36,12 +37,13 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState(false);
+  const [exitIssue, setExitIssue] = useState(null);
   const [busy, setBusy] = useState(false);
   const writeInProgress = useRef(false);
   const contentRef = useRef(null);
   const headingRef = useRef(null);
   const dirty = Object.keys(saved).filter((key) => JSON.stringify(saved[key]) !== JSON.stringify(forms[key]));
-  const guard = useUnsavedChangesGuard({ when: dirty.length > 0 || busy });
+  const guard = useUnsavedChangesGuard({ when: true, warnBeforeUnload: dirty.length > 0 || busy });
   const focusInvalidField = useInvalidFieldFocus({ getContainer: () => contentRef.current });
 
   function goTo(id) {
@@ -67,6 +69,70 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
     setForms((current) => ({ ...current, [section]: value }));
   }
 
+  function createDraftFromGeneral() {
+    const { name, ...general } = toGeneralPayload(forms.general);
+    return workflow.createDraft({ clientId: forms.general.clientId, name, general });
+  }
+
+  async function saveSection(section) {
+    const result = await workflow.saveSection(section, SECTION_PAYLOADS[section](forms[section]));
+    applySaved(section, result.configuration);
+  }
+
+  /** Confirma la salida solo cuando el servidor haya guardado todas las secciones modificadas. */
+  async function saveAndExit() {
+    if (writeInProgress.current) return;
+    if (dirty.length === 0) {
+      guard.proceed();
+      return;
+    }
+    setExitIssue(null);
+    if (dirty.includes("general")) {
+      const invalid = validateGeneralForm(forms.general);
+      if (Object.keys(invalid).length) {
+        setExitIssue({ section: "general", fields: invalid, message: Object.values(invalid).join(" ") });
+        return;
+      }
+    }
+    writeInProgress.current = true;
+    setBusy(true);
+    let section = "general";
+    try {
+      if (!projectId) {
+        const { configuration } = await createDraftFromGeneral();
+        applySaved("general", configuration);
+      } else {
+        for (const changedSection of dirty) {
+          section = changedSection;
+          await saveSection(section);
+        }
+      }
+      guard.proceed();
+    } catch (error) {
+      const fields = toFieldErrors(error.fields);
+      if (error.code === "PROJECT_NAME_ALREADY_EXISTS") fields.name = error.message;
+      const label = CONFIGURATION_STEPS.find((item) => item.id === section).label;
+      const detail = Object.keys(fields).length ? Object.values(fields).join(" ") : error.message;
+      setExitIssue({ section, fields, message: `No se pudo guardar ${label.toLowerCase()}. ${detail || "Intenta de nuevo."}` });
+    } finally {
+      writeInProgress.current = false;
+      setBusy(false);
+    }
+  }
+
+  function stayInEditor() {
+    if (writeInProgress.current) return;
+    guard.reset();
+    if (exitIssue) {
+      const { section, fields, message: issueMessage } = exitIssue;
+      setExitIssue(null);
+      setErrors(fields);
+      setMessage(issueMessage);
+      if (section !== step) goTo(section);
+      focusInvalidField();
+    }
+  }
+
   async function submit(event) {
     event.preventDefault();
     if (writeInProgress.current) return;
@@ -90,20 +156,13 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
     let finalizing = false;
     try {
       if (!projectId) {
-        const { name, ...general } = toGeneralPayload(forms.general);
-        const result = await workflow.createDraft({ clientId: forms.general.clientId, name, general });
+        const result = await createDraftFromGeneral();
         guard.allowNavigation();
         navigate(`${NEW_PROJECT_PATH}/${result.projectId}?etapa=tracking`, { replace: true });
         return;
       }
       if (step === "general" || step === "tracking" || (step === "warranties" && dirty.includes(step))) {
-        const payload = {
-          general: () => toGeneralPayload(forms.general),
-          tracking: () => toTrackingPayload(forms.tracking),
-          warranties: () => toWarrantiesPayload(forms.warranties),
-        }[step]();
-        const result = await workflow.saveSection(step, payload);
-        applySaved(step, result.configuration);
+        await saveSection(step);
       }
       if (step === "warranties") {
         finalizing = true;
@@ -174,9 +233,10 @@ export default function ProjectConfigurationEditor({ projectId, workflow }) {
         </fieldset>
         {footer}
       </form>
-      <ProjectRequestCancelModal open={guard.blocked} onCancel={guard.reset} onConfirm={guard.proceed}
-        title="¿Deseas descartar los cambios?" description="Se perderán solo los cambios que aún no guardaste."
-        primaryActionLabel="Descartar" ariaLabel="Confirmar salida sin guardar los cambios" />
+      {guard.blocked ? <ConfigurationExitDialog
+        busy={busy} error={exitIssue?.message} hasChanges={dirty.length > 0} hasDraft={Boolean(projectId)}
+        onStay={stayInEditor} onExit={saveAndExit}
+      /> : null}
       {preview ? <ConfigurationPreview form={forms.general} tracking={forms.tracking} onClose={() => setPreview(false)} /> : null}
     </div>
   );

@@ -97,6 +97,7 @@ function ModalDialog({
   primaryActionBusy = false,
   primaryActionLabel = MODAL_DEFAULT_PROPS.primaryActionLabel,
   primaryActionTheme = "Primary",
+  secondaryActionRef,
   secondaryActionLabel = MODAL_DEFAULT_PROPS.secondaryActionLabel,
   secondaryActionTheme = "Primary",
   showCloseButton = MODAL_DEFAULT_PROPS.showCloseButton,
@@ -174,6 +175,7 @@ function ModalDialog({
             theme={secondaryActionTheme}
             type="Outline"
             size="S"
+            ref={secondaryActionRef}
             showLeftIcon={false}
             showRightIcon={false}
             className={buttonClassName}

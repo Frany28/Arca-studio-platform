@@ -17,11 +17,12 @@ import { useBlocker } from "react-router-dom";
  * navegación que se dispara en el mismo evento.
  *
  * @param {Object} params - Condición de protección.
- * @param {boolean} params.when - Hay cambios sin guardar que se perderían al salir.
+ * @param {boolean} params.when - La navegación interna requiere confirmación.
+ * @param {boolean} [params.warnBeforeUnload=when] - Solicita el aviso nativo de la pestaña.
  * @returns {{blocked: boolean, proceed: () => void, reset: () => void, allowNavigation: () => void}}
  * Estado de la navegación detenida y acciones.
  */
-export function useUnsavedChangesGuard({ when }) {
+export function useUnsavedChangesGuard({ when, warnBeforeUnload = when }) {
   const allowedRef = useRef(false);
   const shouldBlock = useCallback(
     ({ currentLocation, nextLocation }) => when && !allowedRef.current && currentLocation.pathname !== nextLocation.pathname,
@@ -32,7 +33,7 @@ export function useUnsavedChangesGuard({ when }) {
   // El listener solo existe mientras hay cambios: así no afecta a la caché de páginas del navegador
   // (bfcache) cuando el formulario está limpio.
   useEffect(() => {
-    if (!when) return undefined;
+    if (!warnBeforeUnload) return undefined;
     const confirmUnload = (event) => {
       if (allowedRef.current) return;
       event.preventDefault();
@@ -41,7 +42,7 @@ export function useUnsavedChangesGuard({ when }) {
     };
     window.addEventListener("beforeunload", confirmUnload);
     return () => window.removeEventListener("beforeunload", confirmUnload);
-  }, [when]);
+  }, [warnBeforeUnload]);
 
   return {
     blocked: blocker.state === "blocked",

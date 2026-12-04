@@ -533,7 +533,13 @@ a una intervención independiente de la validación del contrato del riel.
 - Guardar y continuar crea el borrador y sus datos generales en un solo POST y navega a una ruta
   con el ID y la etapa. Las demás escrituras operan sobre ese ID. Desde Gestión de proyectos se
   puede reabrir cualquier borrador con su lápiz. Cambiar de etapa conserva ediciones locales.
-  Cancelar confirma si hay cambios pendientes. La vista previa local usa `ProjectOverviewHeader`
+  Salir del editor dentro de la aplicación abre el aviso de Figma `3727:619731` (400 px, overlay
+  difuminado, icono y acciones Danger). «Guardar y salir» guarda las secciones modificadas con
+  las rutas de borrador y solo continúa la navegación tras confirmarlas. Si falla un guardado,
+  muestra el error en el aviso, conserva los datos y permite reintentar o volver a editar.
+  El alta requiere sus datos mínimos. Con el formulario limpio, «Salir» continúa sin escribir.
+  Recargar o cerrar la pestaña usa el aviso nativo del navegador si hay cambios pendientes.
+  La vista previa local usa `ProjectOverviewHeader`
   y `ProjectInfoPanel`; las secciones que requieren documentos guardados se consultan en el detalle.
   Finalizar guarda las garantías editadas y usa la finalización administrativa para pasar a «En espera».
 - Los estilos quedan junto a cada página y las clases compartidas de Configuración

@@ -313,7 +313,7 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("button", { name: "Agregar garantía" }).click();
   await page.getByLabel("Producto").fill("Equipo");
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-  const cancel = page.getByRole("dialog", { name: "Confirmar salida sin guardar los cambios" });
+  const cancel = page.getByRole("dialog", { name: "¿Deseas salir del proyecto?" });
   await cancel.waitFor();
   await page.keyboard.press("Escape");
   await cancel.waitFor({ state: "hidden" });
@@ -342,27 +342,99 @@ test("Gestión: carga, vacío y error conservan su contexto y acción de reinten
   await request;
 });
 
-test("Gestión: el lápiz reabre el borrador y cancelar solo descarta cambios locales", async (context) => {
+test("Gestión: salir guarda todas las secciones modificadas y el lápiz reabre el borrador", async (context) => {
   const draft = { ...PROJECTS[0], id: 420, name: "Casa en borrador", status: "draft" };
+  let configuration = { ...draft, editable: true, clientId: draft.client.id };
+  const writes = [];
   const page = await openPage(context, {
     projects: [draft, ...PROJECTS.slice(1)],
-    onRead: (path) => path === "/api/admin/projects/420/configuration" ? {
-      configuration: { ...draft, editable: true, clientId: draft.client.id },
-    } : undefined,
+    onRead: (path) => path === "/api/admin/projects/420/configuration" ? { configuration } : undefined,
+    onMutation({ pathname, body }) {
+      writes.push(pathname);
+      if (writes.length === 2) return { status: 503, json: { message: "Seguimiento no disponible." } };
+      assert.match(pathname, /\/configuration\/(general|tracking)$/);
+      configuration = { ...configuration, ...body };
+      return { json: { configuration } };
+    },
   });
   const edit = page.getByRole("button", { name: "Editar Casa en borrador", exact: true });
   await edit.click();
   const cancel = page.getByRole("button", { name: "Cancelar", exact: true });
+  const alert = page.getByRole("dialog", { name: "¿Deseas salir del proyecto?" });
   await cancel.click();
+  await alert.getByRole("button", { name: "Salir", exact: true }).click();
   await page.waitForURL(`${origin}/gestion-proyectos`);
+  assert.equal(writes.length, 0);
   await edit.click();
   const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
   await name.fill("Nombre local");
+  await page.getByRole("button", { name: "Seguimiento", exact: true }).click();
+  await page.getByRole("button", { name: "Agregar fase" }).click();
+  await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
   await cancel.click();
-  await page.getByRole("button", { name: "Descartar", exact: true }).click();
+  await alert.getByRole("button", { name: "Guardar y salir", exact: true }).click();
+  await alert.getByRole("alert").getByText(/Seguimiento no disponible/).waitFor();
+  assert.match(page.url(), /\/420\?etapa=tracking$/);
+  await alert.getByRole("button", { name: "Guardar y salir", exact: true }).click();
   await page.waitForURL(`${origin}/gestion-proyectos`);
+  assert.deepEqual(writes, [
+    "/api/admin/projects/420/configuration/general",
+    "/api/admin/projects/420/configuration/tracking",
+    "/api/admin/projects/420/configuration/tracking",
+  ]);
   await edit.click();
-  assert.equal(await name.inputValue(), draft.name);
+  assert.equal(await name.inputValue(), "Nombre local");
+  await page.getByRole("button", { name: "Seguimiento", exact: true }).click();
+  assert.equal(await page.getByRole("textbox", { name: /^Fase 1/ }).inputValue(), "Diseño");
+  assert.equal(configuration.status, "draft");
+});
+
+test("Nuevo Proyecto: Atrás muestra el aviso y guarda un único borrador antes de salir", async (context) => {
+  const client = { id: 7, name: "María Parra" };
+  const response = deferred();
+  const writes = [];
+  const page = await openPage(context, {
+    viewport: { width: 375, height: 812 }, theme: "dark",
+    onRead: (path) => path === "/api/admin/quotes/clients" ? { clients: [client] } : undefined,
+    onMutation: async ({ pathname, body }) => {
+      assert.equal(pathname, "/api/admin/projects/drafts");
+      writes.push(body);
+      await response.promise;
+      return { status: 201, json: { projectId: 420, configuration: {
+        ...body.general, id: 420, name: body.name, clientId: body.clientId, client, editable: true, status: "draft",
+      } } };
+    },
+  });
+  await page.getByRole("button", { name: "Nuevo", exact: true }).click();
+  const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
+  await name.fill("Casa para retomar");
+  const alert = page.getByRole("dialog", { name: "¿Deseas salir del proyecto?" });
+  await page.evaluate(() => history.back());
+  await alert.getByRole("button", { name: "Guardar y salir", exact: true }).click();
+  await alert.getByRole("alert").getByText("Selecciona un cliente existente.").waitFor();
+  assert.equal(writes.length, 0);
+  await alert.getByRole("button", { name: "Volver" }).click();
+  await alert.waitFor({ state: "hidden" });
+  const clients = page.getByRole("combobox", { name: "Cliente del proyecto" });
+  await clients.fill("María");
+  await page.getByText("María Parra", { exact: true }).click();
+  await page.evaluate(() => history.back());
+  const back = alert.getByRole("button", { name: "Volver" });
+  await back.waitFor();
+  assert.equal(await back.evaluate((node) => document.activeElement === node), true);
+  const bounds = await alert.boundingBox();
+  assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= 375);
+  const save = alert.getByRole("button", { name: "Guardar y salir", exact: true });
+  await save.evaluate((button) => { button.click(); button.click(); });
+  await alert.getByRole("button", { name: "Guardando…" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await alert.isVisible(), true);
+  assert.match(page.url(), /\/nuevo-proyecto$/);
+  response.resolve();
+  await page.waitForURL(`${origin}/gestion-proyectos`);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].clientId, client.id);
+  assert.equal(writes[0].name, "Casa para retomar");
 });
 
 /** Crea una respuesta controlable para observar pending, duplicados y orden de actualización. */

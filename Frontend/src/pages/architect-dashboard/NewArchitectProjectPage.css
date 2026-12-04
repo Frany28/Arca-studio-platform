@@ -3,6 +3,17 @@
   color: var(--color-text-300);
 }
 
+.project-configuration-exit:modal {
+  overscroll-behavior: contain;
+}
+
+.project-configuration-exit::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(42 41 41 / 10%);
+  backdrop-filter: var(--effect-blur-b1);
+}
+
 .project-configuration-grid,
 .project-configuration-files,
 .project-configuration-date-pair {
