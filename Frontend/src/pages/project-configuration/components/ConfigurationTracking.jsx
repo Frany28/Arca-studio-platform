@@ -17,7 +17,7 @@ function ProjectDateField({ ariaLabel, disabled, error, label, onChange, range =
   return (
     <div className="group/date relative flex min-w-0 flex-col gap-[8px]">
       <Label label={label} required={required} information={false} state={disabled ? "Disabled" : "Default"} />
-      <DateRangeField align="end" monthsShown={1} aria-label={ariaLabel || label} disabled={disabled} invalid={Boolean(error)}
+      <DateRangeField align="end" monthsShown={range ? 2 : 1} aria-label={ariaLabel || label} disabled={disabled} invalid={Boolean(error)}
         className="min-w-0" placeholder="Indefinido"
         selection={range ? "range" : "single"} value={dates}
         onChange={(selected) => onChange(range
@@ -49,7 +49,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
           <div className="flex min-w-0 items-center gap-[2px]">
             <Label label="Progreso General del proyecto" required={false} information={false} />
             <InfoHint label="Información sobre el progreso general del proyecto"
-              text="Calculado automáticamente según el avance de las fases del proyecto. Cada fase finalizada aporta la misma proporción al porcentaje total."
+              text="Cada fase tiene el mismo peso. El progreso llega al 100 % únicamente cuando todas las fases están finalizadas; sin fases, permanece en 0 %."
               open={progressHintOpen} onOpenChange={setProgressHintOpen} />
           </div>
           <Input {...configurationFieldProps("Progreso General del proyecto")}
