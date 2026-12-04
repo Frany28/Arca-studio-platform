@@ -378,6 +378,9 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   assert.equal(await page.getByText("María Parra", { exact: true }).isVisible(), true);
   assert.equal(await page.getByText("Sofía Tapia", { exact: true }).isVisible(), true);
   await save.click();
+  await save.click();
+  await page.getByText("Agrega al menos una fase al proyecto.", { exact: true }).waitFor();
+  assert.match(page.url(), /etapa=tracking$/, "no avanza sin fases");
   await page.getByRole("button", { name: "Agregar Fase" }).click();
   await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
   const progress = page.getByRole("textbox", { name: "Progreso General del proyecto" });
@@ -391,6 +394,9 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("textbox", { name: /^Hito 1/ }).fill("Revisión inicial");
   await page.getByRole("button", { name: "Quitar hito 1" }).click();
   assert.equal(await page.getByRole("textbox", { name: /^Hito 1/ }).count(), 0);
+  await save.click();
+  await page.getByText("Completa los campos obligatorios de Seguimiento antes de continuar.", { exact: true }).waitFor();
+  assert.match(page.url(), /etapa=tracking$/, "no avanza con fechas obligatorias sin seleccionar");
   // El calendario compartido usa el mes visible al abrir; se fija la fecha para que la
   // prueba no dependa del día en que se ejecute.
   await page.clock.setFixedTime(new Date("2026-12-04T12:00:00"));
