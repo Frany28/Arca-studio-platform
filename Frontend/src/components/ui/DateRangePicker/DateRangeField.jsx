@@ -19,12 +19,13 @@ import { formatShortDay } from "./dateRangeCalendar.js";
  * @param {"range"|"single"} [props.selection="range"] - Intervalo o una sola fecha (un mes visible).
  * @param {boolean} [props.invalid=false] - Marca el campo con el borde de error y `aria-invalid`.
  * @param {"start"|"end"} [props.align="start"] - Alinea el panel con el borde inicial o final del campo.
+ * @param {1|2} [props.monthsShown] - Cantidad de meses del panel al usar selección por rango en escritorio.
  * @param {string} props["aria-label"] - Nombre accesible del disparador.
  * @param {boolean} [props.disabled=false] - Bloquea el campo (por ejemplo, durante la carga).
  * @param {string} [props.className] - Clases del contenedor.
  * @returns {import("react").ReactElement} Campo con su panel.
  */
-function DateRangeField({ align = "start", className, disabled = false, invalid = false, onChange, placeholder = "Filtrar por fecha", selection = "range", value, "aria-label": ariaLabel }) {
+function DateRangeField({ align = "start", className, disabled = false, invalid = false, monthsShown, onChange, placeholder = "Filtrar por fecha", selection = "range", value, "aria-label": ariaLabel }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef(null);
   const triggerRef = useRef(null);
@@ -98,7 +99,7 @@ function DateRangeField({ align = "start", className, disabled = false, invalid 
           align === "end" ? "min-[768px]:left-auto min-[768px]:right-0" : "left-0")}>
           <DateRangePicker
             value={value}
-            monthsShown={mobile || selection === "single" ? 1 : 2}
+            monthsShown={mobile || selection === "single" ? 1 : (monthsShown ?? 2)}
             selection={selection}
             className="max-[767px]:w-full"
             onClose={close}
