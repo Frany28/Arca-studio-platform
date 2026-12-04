@@ -1,0 +1,33 @@
+import { Add, CloseCircle } from "iconsax-react";
+import Button from "../../../components/ui/Button/Button.jsx";
+import Input from "../../../components/ui/Input/Input.jsx";
+import { configurationFieldProps } from "../utils/projectConfigurationForm.js";
+
+/** Componentes compartidos por las fases, hitos y garantías; usan los tokens de ARCA. */
+export function updateScheduleRow(rows, index, key, value) {
+  return rows.map((row, current) => current === index ? { ...row, [key]: value } : row);
+}
+
+export function ScheduleInput({ label, error, type, value, onChange, ...props }) {
+  return (
+    <Input {...configurationFieldProps(label, error)} {...props} value={value ?? ""}
+      inputHtmlType={type} onChange={(event) => onChange(event.target.value)} />
+  );
+}
+
+export function ScheduleAddButton({ children, disabled, onClick }) {
+  return (
+    <Button theme="Primary" type="Solid" size="S" fitContent showRightIcon={false}
+      disabled={disabled} iconLeft={<Add size="20" color="currentColor" />} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
+
+export function ScheduleRemoveButton({ label, disabled, onClick }) {
+  return (
+    <Button theme="Primary" type="Link" size="S" fitContent showText={false}
+      disabled={disabled} showRightIcon={false} iconLeft={<CloseCircle size="20" color="currentColor" />}
+      aria-label={label} onClick={onClick} />
+  );
+}
