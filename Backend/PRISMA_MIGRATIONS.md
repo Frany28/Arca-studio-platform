@@ -284,6 +284,16 @@ Orden seguro (cada escritura requiere autorización expresa):
 7. `psql -X -f prisma/checks/20261126120000_project_files_folder_title_unique/postcheck.sql`: todos los `ok_*` verdaderos y la huella de `files` idéntica a la del preflight. Después, reanudar las escrituras.
 
 Reversión (solo si hace falta): `DROP INDEX public.uq_files_project_folder_title;` y retirar su fila de `_prisma_migrations`. La regla sigue aplicándose desde la aplicación.
+## 20261202120000_quote_project_requests (destino de cotizaciones a solicitudes)
+
+En `quote_versions`, permite que `project_id` sea NULL, agrega `project_request_id BIGINT`, la FK `fk_quote_versions_project_request` (`ON DELETE RESTRICT`) y el `CHECK chk_quote_versions_project_target`, que exige exactamente un destino. Crea `idx_quote_versions_project_request_id`. No actualiza ni recrea versiones existentes: permanecen vinculadas a `project_id`, y `project_request_id` queda NULL.
+
+El backend de Cotizaciones consulta y escribe `project_request_id`; no se debe habilitar esa versión antes de aplicar la migración. El borrado físico de una solicitud con una cotización asociada queda impedido por la FK.
+
+La integración `tests/quoteProjectRequestsMigration.integration.test.js` prepara una base PostgreSQL local desechable hasta justo antes de esta migración, siembra una versión histórica de proyecto, ejecuta el SQL de la migración y valida el backend de Cotizaciones y el PDF. Requiere `ARCA_SERVICE_CATALOG_DB_TESTS=1` y `ARCA_SERVICE_CATALOG_TEST_DATABASE_URL` con host loopback; el helper rechaza destinos remotos. La suite general `tests/quotes.integration.test.js` y `tests/quotePdfPersistence.integration.test.js` usa la misma protección.
+
+**Despliegue separado:** `pnpm db:migrate:deploy` aplica todas las migraciones pendientes del artefacto, en orden; no admite seleccionar una por nombre. Para una ventana exclusiva de Cotizaciones, el artefacto debe contener esta migración y no la migración posterior de Seguimiento. Confirmar con `pnpm db:migrate:status` que solo aparece esta pendiente antes de desplegar; no editar migraciones ni registrar su aplicación manualmente.
+
 ## 20261204120000_project_tracking_identity (identidad y orden de Seguimiento; pendiente de aplicar)
 
 Agrega `project_milestones.sort_order BIGINT NOT NULL DEFAULT 0`, rellena todas las filas por proyecto con el orden observable anterior (`due_date`, `id`) y crea los índices `idx_project_stages_active_order`, `idx_project_milestones_active_order` e `idx_project_progress_updates_project_history`. Los `CHECK NOT VALID` de fases se aplican a escrituras cuyo resultado queda activo (`deleted_at IS NULL`). El retiro lógico solo actualiza `deleted_at` y `updated_at` y conserva los datos originales, incluso si la fase tenía fechas invertidas o estado `cancelled` o `archived`. Una reactivación exige datos válidos. El `CHECK` preexistente que excluye el estado `draft` y el `CHECK` nuevo del rango de progreso conservan su alcance.

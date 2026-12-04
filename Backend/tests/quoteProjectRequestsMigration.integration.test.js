@@ -135,8 +135,11 @@ before(async () => {
 });
 
 after(async () => {
-  await db?.pool.end();
-  await database?.drop();
+  try {
+    await db?.pool.end();
+  } finally {
+    await database?.drop();
+  }
 });
 
 test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones, unidades, IVA, PDF y restricciones", { skip }, async (context) => {
@@ -159,6 +162,7 @@ test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones,
     },
   });
   assert.equal(legacyEdit.quote.currentVersion, 2);
+  const legacyPdfObjectCount = s3.objects.size;
   const legacyVersions = await rows(`select project_id::int, project_request_id, project_name, version_number
     from public.quote_versions where quote_id = $1 order by version_number`, [ids.legacyQuote]);
   assert.deepEqual(legacyVersions, [
@@ -176,11 +180,16 @@ test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones,
     { quantity: "2", serviceId: pointService, unitRate: "47.00" },
   ];
 
+  await assert.rejects(
+    quotes.createQuote({ payload: createPayload(items, { projectRequestId: 999999999 }), user: { id: ids.admin } }),
+    (error) => error.code === "VALIDATION_ERROR" && Boolean(error.fields.projectRequestId),
+  );
   s3.setFailPut(true);
   const created = await quotes.createQuote({
     payload: createPayload(items, { projectRequestId: request.id }),
     user: { id: ids.admin },
   });
+  assert.equal(created.quote.pdf.errorCode, "QUOTE_PDF_STORAGE_ERROR");
   assert.deepEqual(
     [created.quote.project.id, created.quote.project.kind, created.quote.project.name, created.quote.pdf.status],
     [request.id, "request", "Casa en revisión", "error"],
@@ -191,6 +200,7 @@ test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones,
   );
   assert.deepEqual(created.quote.items.map(({ unit }) => unit.allowsDecimals), [true, false]);
 
+  s3.setFailPut(false);
   const requestEdit = await quotes.updateQuote({
     quoteId: created.quote.id,
     user: { id: ids.admin },
@@ -232,8 +242,11 @@ test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones,
     [2, "2.000", "94.00", "point", false],
   ]);
 
-  s3.setFailPut(false);
   assert.equal((await pdf.retryQuotePdf({ quoteId: created.quote.id, versionNumber: 1 })).status, "available");
+  const previousPdf = await pdf.getQuotePdf({ quoteId: created.quote.id, versionNumber: 1 });
+  const previousPdfBytes = await readStream(previousPdf.stream);
+  assert.equal(previousPdf.fileName, `${created.quote.code}-v1.pdf`);
+  assert.equal(previousPdfBytes.subarray(0, 5).toString(), "%PDF-");
   const currentPdf = await pdf.getQuotePdf({ quoteId: created.quote.id, versionNumber: 2 });
   const currentPdfBytes = await readStream(currentPdf.stream);
   assert.equal(currentPdf.fileName, `${created.quote.code}-v2.pdf`);
@@ -246,7 +259,7 @@ test("PostgreSQL: migra historial de proyectos y soporta solicitudes, versiones,
     { file_name: `${created.quote.code}-v1.pdf`, status: "available", version_number: 1 },
     { file_name: `${created.quote.code}-v2.pdf`, status: "available", version_number: 2 },
   ]);
-  assert.equal(s3.objects.size, 2);
+  assert.equal(s3.objects.size, legacyPdfObjectCount + 2);
 
   const insertInvalidVersion = (versionNumber, projectId, projectRequestId) => database.client.query(`insert into public.quote_versions
     (quote_id, version_number, client_id, client_name, project_id, project_request_id, project_name,
