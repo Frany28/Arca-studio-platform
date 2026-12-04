@@ -18,12 +18,14 @@ import { formatShortDay } from "./dateRangeCalendar.js";
  * @param {string} [props.placeholder="Filtrar por fecha"] - Texto sin intervalo aplicado.
  * @param {"range"|"single"} [props.selection="range"] - Intervalo o una sola fecha (un mes visible).
  * @param {boolean} [props.invalid=false] - Marca el campo con el borde de error y `aria-invalid`.
+ * @param {"start"|"end"} [props.align="start"] - Alinea el panel con el borde inicial o final del campo.
+ * @param {1|2} [props.monthsShown] - Cantidad de meses del panel al usar selección por rango en escritorio.
  * @param {string} props["aria-label"] - Nombre accesible del disparador.
  * @param {boolean} [props.disabled=false] - Bloquea el campo (por ejemplo, durante la carga).
  * @param {string} [props.className] - Clases del contenedor.
  * @returns {import("react").ReactElement} Campo con su panel.
  */
-function DateRangeField({ className, disabled = false, invalid = false, onChange, placeholder = "Filtrar por fecha", selection = "range", value, "aria-label": ariaLabel }) {
+function DateRangeField({ align = "start", className, disabled = false, invalid = false, monthsShown, onChange, placeholder = "Filtrar por fecha", selection = "range", value, "aria-label": ariaLabel }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef(null);
   const triggerRef = useRef(null);
@@ -93,10 +95,11 @@ function DateRangeField({ className, disabled = false, invalid = false, onChange
         <Calendar2 size="20" color="currentColor" className="shrink-0 text-[var(--color-text-200)]" aria-hidden="true" />
       </button>
       {visibleOpen ? (
-        <div id={panelId} className="absolute left-0 top-full mt-[8px] max-[767px]:right-0">
+        <div id={panelId} className={clsx("absolute top-full mt-[8px] max-[767px]:left-0 max-[767px]:right-0",
+          align === "end" ? "min-[768px]:left-auto min-[768px]:right-0" : "left-0")}>
           <DateRangePicker
             value={value}
-            monthsShown={mobile || selection === "single" ? 1 : 2}
+            monthsShown={mobile || selection === "single" ? 1 : (monthsShown ?? 2)}
             selection={selection}
             className="max-[767px]:w-full"
             onClose={close}
