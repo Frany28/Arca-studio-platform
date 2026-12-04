@@ -388,6 +388,15 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   await page.getByRole("button", { name: "Estado de fase 1", exact: true }).click();
   await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Finalizado" }).click();
   assert.match(await progress.inputValue(), /^100%/, "el progreso se calcula al terminar una fase");
+  assert.equal(await page.getByRole("button", { name: "Quitar fase 1" }).count(), 0,
+    "Figma mantiene la primera fase sin botón de eliminación");
+  await page.getByRole("button", { name: "Agregar Fase" }).click();
+  assert.equal(await page.getByRole("button", { name: "Quitar fase 2" }).count(), 1,
+    "solo las fases adicionales presentan el x-mark");
+  assert.match(await progress.inputValue(), /^50%/, "agregar una fase recalcula el avance");
+  await page.getByRole("button", { name: "Quitar fase 2" }).click();
+  assert.equal(await page.getByRole("textbox", { name: /^Fase 2/ }).count(), 0);
+  assert.match(await progress.inputValue(), /^100%/, "quitar la fase devuelve el avance correcto");
   await page.getByRole("button", { name: "Estado de fase 1", exact: true }).click();
   await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Pendiente" }).click();
   await page.getByRole("button", { name: "Agregar Hito" }).click();
