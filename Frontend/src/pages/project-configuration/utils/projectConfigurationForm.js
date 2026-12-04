@@ -1,5 +1,5 @@
 import { describeProjectNameError, normalizeProjectName } from "../../../../../Backend/src/domain/projectName.js";
-import { PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { computeProgressFromStages, PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
 import { fromDayKey } from "../../../components/ui/DateRangePicker/dateRangeCalendar.js";
 
 // Pasos del formulario «Nuevo Proyecto» (Figma 3727:618978), en el orden del diseño.
@@ -313,9 +313,8 @@ export function validateTrackingForm(form) {
  * @returns {number} Progreso 0–100.
  */
 export function previewProgress(stages) {
-  const list = (stages || []).filter((stage) => stage.name?.trim());
-  if (!list.length) return 0;
-  return Math.round((list.filter((stage) => stage.status === "finished").length / list.length) * 100);
+  // Solo cuentan las filas que se guardarán; se comparte el cálculo oficial del servidor.
+  return computeProgressFromStages((stages || []).filter((stage) => stage.name?.trim()));
 }
 
 /**
