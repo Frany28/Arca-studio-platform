@@ -1,17 +1,15 @@
 import { useEffect, useId, useRef } from "react";
-import { Warning2 } from "iconsax-react";
+import { InfoCircle } from "iconsax-react";
 import { ModalDialog } from "../../../components/ui/Modal/Modal.jsx";
 
 const TITLE = "¿Deseas salir del proyecto?";
 
-/** Reutiliza el panel de confirmación de Figma con una acción de guardado y cierre modal nativo. */
-export default function ConfigurationExitDialog({ busy, error, hasChanges, hasDraft, onStay, onExit }) {
+/** Modal de salida Figma 3727:619732: presentación del diálogo existente sin alterar su guardado. */
+export default function ConfigurationExitDialog({ busy, error, onStay, onExit }) {
   const dialogRef = useRef(null);
   const stayRef = useRef(null);
   const descriptionId = useId();
-  const description = hasChanges
-    ? "Tus cambios se guardarán como borrador para que puedas continuar más tarde."
-    : hasDraft ? "El proyecto quedará guardado como borrador." : "Puedes volver al formulario o salir de esta área.";
+  const description = "Si optas por salir sin cancelar, se guardará el progreso de tu proyecto y se almacenará en Drafts, permitiéndote retomarlo más tarde.";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -37,10 +35,10 @@ export default function ConfigurationExitDialog({ busy, error, hasChanges, hasDr
         description={<><span id={descriptionId}>{description}</span>
           {error ? <span className="mt-[8px] block text-[var(--color-danger-100)]" role="alert">{error}</span> : null}
         </>}
-        icon={<Warning2 size="20" color="currentColor" className="text-[var(--color-danger-100)]" aria-hidden="true" />}
-        primaryActionTheme="Danger"
-        secondaryActionTheme="Danger"
-        primaryActionLabel={busy ? "Guardando…" : hasChanges ? "Guardar y salir" : "Salir"}
+        icon={<InfoCircle size="20" color="currentColor" className="text-[var(--color-warning-200)]" aria-hidden="true" />}
+        primaryActionTheme="Primary"
+        secondaryActionTheme="Primary"
+        primaryActionLabel={busy ? "Guardando…" : "Guardar y salir"}
         secondaryActionLabel="Volver"
         secondaryActionRef={stayRef}
         actionsDisabled={busy}

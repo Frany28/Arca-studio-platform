@@ -229,6 +229,8 @@ test("Nuevo Proyecto: Guardar y continuar exige los asteriscos, Guardar y salir 
   assert.match(page.url(), /\/nuevo-proyecto$/);
   await page.getByRole("button", { name: "Cancelar", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "¿Deseas salir del proyecto?" });
+  await dialog.getByText("Si optas por salir sin cancelar, se guardará el progreso de tu proyecto y se almacenará en Drafts, permitiéndote retomarlo más tarde.", { exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "Volver" }).isVisible(), true);
   await dialog.getByRole("button", { name: "Guardar y salir" }).click();
   await page.waitForURL(`${origin}/gestion-proyectos`);
   assert.equal(writes.length, 1, "se permite crear un solo borrador parcial");
