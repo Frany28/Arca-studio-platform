@@ -7,7 +7,7 @@ import ProjectLocationSuggestions from "../../../components/ui/ProjectRequestFlo
 import useAddressSuggestions from "../../../hooks/useAddressSuggestions.js";
 import QuoteEntityTagField from "../../admin-services-quotes/quote-editor/components/QuoteEntityTagField.jsx";
 import { useQuoteClientField } from "../../admin-services-quotes/quote-editor/hooks/useQuoteClientField.js";
-import { PROJECT_TYPE_ITEMS, configurationFieldProps } from "../../project-configuration/utils/projectConfigurationForm.js";
+import { PROJECT_AREA_UNITS, PROJECT_TYPE_ITEMS, configurationFieldProps, convertProjectAreaDisplay } from "../../project-configuration/utils/projectConfigurationForm.js";
 import { ConfigurationSelect } from "../../project-configuration/components/ConfigurationFields.jsx";
 
 const ROOM_EXAMPLE = "Ej.\n • Habitación principal:\n • Habitaciones secundarias:\n • Cocina:\n • Sala:\n • Comedor:";
@@ -24,6 +24,29 @@ const toClientTag = (client) => ({ id: client.id, label: client.name });
 /** Configura el Input compartido con la altura y los requisitos visuales de Información general. */
 function generalFieldProps(label, error, requiredForCompletion = true) {
   return { ...configurationFieldProps(label, error), size: "M", showRequiredIndicator: requiredForCompletion, inputClassName: "configuration-input-value" };
+}
+
+/** Input compartido de Servicios: prefijo métrico de superficie y valor visible en esa unidad. */
+function ProjectAreaField({ disabled, error, form, label, name, onChange, placeholder }) {
+  const unitKey = `${name}Unit`;
+  const unitCode = form[unitKey] || "square_meter";
+  return (
+    <Input
+      {...generalFieldProps(label, error)}
+      type="Prefix select"
+      inputMode="decimal"
+      disabled={disabled}
+      prefixOptions={PROJECT_AREA_UNITS}
+      prefixValue={unitCode}
+      prefixAriaLabel={`Unidad de superficie para ${label.toLowerCase()}`}
+      onPrefixChange={(option) => {
+        onChange({ [unitKey]: option.id, [name]: convertProjectAreaDisplay(form[name], unitCode, option.id) });
+      }}
+      placeholder={placeholder}
+      value={form[name]}
+      onChange={(event) => onChange({ [name]: event.target.value })}
+    />
+  );
 }
 
 /** Selecciona una dirección existente o permite conservar una dirección manual con coordenadas opcionales. */
@@ -99,10 +122,10 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
           onChange={(projectType) => onChange({ projectType: projectType || null })} />
       </div>
       <div className="project-configuration-grid">
-        <Input {...generalFieldProps("Área general", errors.generalArea)} disabled={disabled} inputMode="decimal"
-          placeholder="Ej. 200 m²" value={form.generalArea} onChange={updateText("generalArea")} />
-        <Input {...generalFieldProps("Área de construcción", errors.constructionArea)} disabled={disabled} inputMode="decimal"
-          placeholder="Ej. 80 m²" value={form.constructionArea} onChange={updateText("constructionArea")} />
+        <ProjectAreaField disabled={disabled} error={errors.generalArea} form={form}
+          label="Área general" name="generalArea" onChange={onChange} placeholder="Ej. 200" />
+        <ProjectAreaField disabled={disabled} error={errors.constructionArea} form={form}
+          label="Área de construcción" name="constructionArea" onChange={onChange} placeholder="Ej. 80" />
       </div>
       <div className="project-configuration-grid">
         <ProjectLocationFields disabled={disabled} form={form} errors={errors} onChange={onChange} />
@@ -112,7 +135,8 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
           <TextArea key={key} label={label} disabled={disabled} required={false} showRequiredIndicator={key === "zoning"}
             showLabelInfo={key !== "zoning"} showHint={Boolean(errors[key])}
             state={errors[key] ? "Error" : "Default"} hintText={errors[key]} placeholder={key === "zoning" ? ZONING_EXAMPLE : ROOM_EXAMPLE}
-            maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize />
+            maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize
+            textareaClassName={String(form[key] ?? "").trim() ? "overflow-y-auto" : "overflow-y-hidden"} />
         ))}
       </div>
     </div>
