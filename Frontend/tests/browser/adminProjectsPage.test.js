@@ -378,10 +378,18 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   assert.equal(await page.getByText("María Parra", { exact: true }).isVisible(), true);
   assert.equal(await page.getByText("Sofía Tapia", { exact: true }).isVisible(), true);
   await save.click();
-  await page.getByRole("button", { name: "Agregar fase" }).click();
+  await page.getByRole("button", { name: "Agregar Fase" }).click();
   await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
-  await page.getByLabel("Inicio estimado").fill("2026-12-04");
-  await page.getByLabel("Fin estimado").fill("2026-12-10");
+  // El calendario compartido usa el mes visible al abrir; se fija la fecha para que la
+  // prueba no dependa del día en que se ejecute.
+  await page.clock.setFixedTime(new Date("2026-12-04T12:00:00"));
+  await page.getByRole("button", { name: /^Tiempo estimado: Indefinido/ }).click();
+  const stageDates = page.getByRole("dialog", { name: "Seleccionar intervalo de fechas" });
+  await stageDates.getByRole("button", { name: "viernes, 4 de diciembre de 2026" }).click();
+  await stageDates.getByRole("button", { name: "jueves, 10 de diciembre de 2026" }).click();
+  await stageDates.getByRole("button", { name: "Seleccionar" }).click();
+  await stageDates.waitFor({ state: "detached" });
+  assert.match(await page.getByRole("button", { name: /^Tiempo estimado:/ }).innerText(), /4 Dic 2026.*10 Dic 2026/);
   await save.click();
   await page.getByRole("heading", { name: "Gestión de archivos", exact: true }).waitFor({ state: "attached" });
   const files = page.getByRole("region", { name: "Gestión de archivos", exact: true });
