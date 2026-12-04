@@ -10,14 +10,14 @@ import { ConfigurationSelect } from "./ConfigurationFields.jsx";
 import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton, updateScheduleRow } from "./ConfigurationScheduleControls.jsx";
 
 /** Reutiliza el calendario de Cotizaciones sin alterar el contrato de fechas YYYY-MM-DD. */
-function ProjectDateField({ disabled, error, label, onChange, range = false, required = false, value }) {
+function ProjectDateField({ ariaLabel, disabled, error, label, onChange, range = false, required = false, value }) {
   const dates = range ? { from: value?.from ?? null, to: value?.to ?? null }
     : { from: value || null, to: value || null };
   const hasDate = Boolean(dates.from);
   return (
     <div className="group/date relative flex min-w-0 flex-col gap-[8px]">
       <Label label={label} required={required} information={false} state={disabled ? "Disabled" : "Default"} />
-      <DateRangeField align="end" monthsShown={1} aria-label={label} disabled={disabled} invalid={Boolean(error)}
+      <DateRangeField align="end" monthsShown={1} aria-label={ariaLabel || label} disabled={disabled} invalid={Boolean(error)}
         className="min-w-0" placeholder="Indefinido"
         selection={range ? "range" : "single"} value={dates}
         onChange={(selected) => onChange(range
@@ -85,10 +85,10 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
                     placeholder={index === 0 ? "Ej. Propuesta inicial" : "Ej. Ejecución"}
                     disabled={disabled} value={stage.name}
                     error={errors[`stages.${index}.name`]} onChange={update("name")} />
-                  <ConfigurationSelect label="Estado" value={stage.status || "pending"} options={STAGE_STATUS_ITEMS}
+                  <ConfigurationSelect label="Estado" ariaLabel={`Estado de fase ${index + 1}`} value={stage.status || "pending"} options={STAGE_STATUS_ITEMS}
                     requiredForCompletion triggerHeightClassName="h-[39px]"
                     disabled={disabled} error={errors[`stages.${index}.status`]} onChange={update("status")} />
-                  <ProjectDateField label="Tiempo estimado" required range disabled={disabled}
+                  <ProjectDateField label="Tiempo estimado" ariaLabel={`Tiempo estimado de fase ${index + 1}`} required range disabled={disabled}
                     value={{ from: stage.startDate, to: stage.endDate }}
                     error={errors[`stages.${index}.startDate`] || errors[`stages.${index}.endDate`]}
                     onChange={({ from, to }) => onChange({
@@ -120,11 +120,11 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
           return (
             <div key={milestone.key} className="project-configuration-row-enter group relative min-w-0 border-t border-[var(--color-neutral-200)] py-[16px] pr-[48px]">
               <div className="project-tracking-fields project-tracking-fields--milestone">
-                <ScheduleInput label="Hito" required maxLength={150} disabled={disabled}
+                <ScheduleInput label="Hito" aria-label={`Hito ${index + 1}`} required maxLength={150} disabled={disabled}
                   showLeftIcon leftIcon={<Calendar2 size="18" color="currentColor" />}
                   placeholder={index === 0 ? "Ej. Diseño de interiores" : "Ej. Instalación en sitio"}
                   value={milestone.title} error={errors[`milestones.${index}.title`]} onChange={update("title")} />
-                <ProjectDateField label="Fecha estimada" disabled={disabled} required
+                <ProjectDateField label="Fecha estimada" ariaLabel={`Fecha estimada de hito ${index + 1}`} disabled={disabled} required
                   value={milestone.dueDate} error={errors[`milestones.${index}.dueDate`]}
                   onChange={update("dueDate")} />
               </div>
