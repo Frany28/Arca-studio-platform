@@ -106,3 +106,47 @@
     grid-template-columns: repeat(3, minmax(0, 320px));
   }
 }
+
+/* Fase Seguimiento (Figma 3727:619723): tres campos por fila y dos en los hitos.
+   Se ajustan al ancho disponible sin tocar otros grids del administrador. */
+.project-tracking-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.project-tracking-fields--milestone {
+  grid-template-columns: repeat(2, minmax(0, 320px));
+}
+
+.project-tracking-fields > * {
+  min-width: 0;
+}
+
+/* Microtransición de altas; respeta reducir movimiento y no anima datos históricos. */
+@keyframes project-configuration-row-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.project-configuration-row-enter {
+  animation: project-configuration-row-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@container project-configuration (max-width: 780px) {
+  .project-tracking-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container project-configuration (max-width: 550px) {
+  .project-tracking-fields,
+  .project-tracking-fields--milestone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-configuration-row-enter { animation: none; }
+}
