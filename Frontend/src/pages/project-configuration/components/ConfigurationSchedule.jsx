@@ -25,7 +25,7 @@ export function ConfigurationWarranties({ errors, rows, onChange }) {
           </div>
         </fieldset>
       ))}
-      <ScheduleAddButton onClick={() => onChange([...rows, { key: crypto.randomUUID() }])}>Agregar garantía</AddRow>
+      <ScheduleAddButton onClick={() => onChange([...rows, { key: crypto.randomUUID() }])}>Agregar garantía</ScheduleAddButton>
     </div>
   );
 }
