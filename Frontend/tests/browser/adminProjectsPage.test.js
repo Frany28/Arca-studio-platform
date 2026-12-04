@@ -192,6 +192,53 @@ test("Gestión: filtros, selección, paginación, foco y navegación existentes 
   await page.getByRole("heading", { name: "Nuevo Proyecto", exact: true }).waitFor();
 });
 
+test("Nuevo Proyecto: Guardar y continuar exige los asteriscos, Guardar y salir conserva el borrador parcial", async (context) => {
+  const clients = [{ id: 7, name: "María Parra" }];
+  const writes = [];
+  const page = await openPage(context, {
+    onRead(pathname) {
+      if (pathname === "/api/admin/quotes/clients") return { clients, nextCursor: null };
+      return undefined;
+    },
+    async onMutation({ pathname, body }) {
+      assert.equal(pathname, "/api/admin/projects/drafts");
+      writes.push(body);
+      return { status: 201, json: {
+        projectId: 420,
+        configuration: { ...body.general, name: body.name, clientId: body.clientId,
+          client: clients[0], assignees: [], status: "draft", editable: true,
+          stages: [], milestones: [], warranties: [] },
+      } };
+    },
+  });
+  await page.getByRole("button", { name: "Nuevo", exact: true }).click();
+  await page.getByRole("textbox", { name: "Nombre del proyecto" }).fill("Borrador incompleto");
+  const client = page.getByRole("combobox", { name: "Cliente del proyecto" });
+  await client.fill("María");
+  await page.getByText("María Parra", { exact: true }).click();
+
+  await page.getByRole("button", { name: "Guardar y continuar" }).click();
+  assert.equal(writes.length, 0, "no debe crear el proyecto ni avanzar con campos requeridos vacíos");
+  for (const message of [
+    "Asigna al menos un responsable.", "Selecciona el tipo de proyecto.",
+    "Indica el área general.", "Indica el área de construcción.",
+    "Indica una ubicación de al menos 5 caracteres.", "Describe la zonificación.",
+  ]) {
+    await page.getByText(message, { exact: true }).waitFor();
+  }
+  assert.match(page.url(), /\/nuevo-proyecto$/);
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "¿Deseas salir del proyecto?" });
+  await dialog.getByRole("button", { name: "Guardar y salir" }).click();
+  await page.waitForURL(`${origin}/gestion-proyectos`);
+  assert.equal(writes.length, 1, "se permite crear un solo borrador parcial");
+  assert.deepEqual({ name: writes[0].name, clientId: writes[0].clientId }, {
+    name: "Borrador incompleto", clientId: 7,
+  });
+  assert.equal(writes[0].general.generalArea, null);
+  assert.deepEqual(writes[0].general.assigneeIds, []);
+});
+
 test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de continuar por las etapas", async (context) => {
   const clients = [{ id: 7, name: "María Parra" }];
   const assignees = [{ id: 9, name: "Sofía Tapia", roleCode: "architect", roleName: "Arquitecta" }];
