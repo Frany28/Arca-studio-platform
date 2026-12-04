@@ -1,4 +1,6 @@
 import { describeProjectNameError, normalizeProjectName } from "../../../../../Backend/src/domain/projectName.js";
+import { PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
+import { fromDayKey } from "../../../components/ui/DateRangePicker/dateRangeCalendar.js";
 
 // Pasos del formulario «Nuevo Proyecto» (Figma 3727:618978), en el orden del diseño.
 export const CONFIGURATION_STEPS = Object.freeze([
@@ -242,6 +244,65 @@ export function toTrackingPayload(form) {
         status: stage.status,
       })),
   };
+}
+
+/**
+ * Valida el paso Seguimiento antes de avanzar. La API permite guardar borradores incompletos,
+ * pero el botón «Guardar y continuar» exige completar los campos marcados con asterisco.
+ * Todas las fechas son días civiles YYYY-MM-DD, no instantes sujetos a husos horarios.
+ *
+ * @param {Object} form - Etapa Seguimiento.
+ * @returns {Record<string,string>} Errores por campo y colección.
+ */
+export function validateTrackingForm(form) {
+  const errors = {};
+  const stages = form?.stages ?? [];
+  const milestones = form?.milestones ?? [];
+  const isValidDay = (day) => Boolean(fromDayKey(day));
+  const estimatedDeliveryDate = form?.estimatedDeliveryDate;
+  if (estimatedDeliveryDate && !isValidDay(estimatedDeliveryDate)) {
+    errors.estimatedDeliveryDate = "Selecciona una fecha de entrega válida.";
+  }
+  if (!stages.length) errors.stages = "Agrega al menos una fase al proyecto.";
+  if (stages.length > PROJECT_CONFIGURATION_LIMITS.maxStages) {
+    errors.stages = `Puedes registrar hasta ${PROJECT_CONFIGURATION_LIMITS.maxStages} fases.`;
+  }
+  const fingerprints = new Set();
+  stages.forEach((stage, index) => {
+    const prefix = `stages.${index}`;
+    const name = String(stage.name ?? "").trim();
+    if (!name) errors[`${prefix}.name`] = "Indica el nombre de la fase.";
+    else if (name.length > 150) errors[`${prefix}.name`] = "Máximo 150 caracteres.";
+    if (!STAGE_STATUS_ITEMS.some((item) => item.id === stage.status)) {
+      errors[`${prefix}.status`] = "Selecciona un estado válido.";
+    }
+    for (const field of ["startDate", "endDate"]) {
+      if (!isValidDay(stage[field])) errors[`${prefix}.${field}`] = "Selecciona una fecha válida.";
+    }
+    if (isValidDay(stage.startDate) && isValidDay(stage.endDate) && stage.endDate < stage.startDate) {
+      errors[`${prefix}.endDate`] = "La fecha final no puede ser anterior al inicio.";
+    }
+    const fingerprint = JSON.stringify([name.toLocaleLowerCase(),stage.status,stage.startDate,stage.endDate]);
+    if (name && fingerprints.has(fingerprint)) errors[`${prefix}.name`] = "Esta fase está repetida.";
+    fingerprints.add(fingerprint);
+  });
+  if (estimatedDeliveryDate && isValidDay(estimatedDeliveryDate)) {
+    const starts = stages.map((stage) => stage.startDate).filter(isValidDay);
+    if (starts.length && estimatedDeliveryDate < starts.sort()[0]) {
+      errors["estimatedDeliveryDate.beforeStart"] = "La entrega no puede ser anterior al inicio de la primera fase.";
+    }
+  }
+  if (milestones.length > PROJECT_CONFIGURATION_LIMITS.maxMilestones) {
+    errors.milestones = `Puedes registrar hasta ${PROJECT_CONFIGURATION_LIMITS.maxMilestones} hitos.`;
+  }
+  milestones.forEach((milestone, index) => {
+    const prefix = `milestones.${index}`;
+    const title = String(milestone.title ?? "").trim();
+    if (!title) errors[`${prefix}.title`] = "Indica el nombre del hito.";
+    else if (title.length > 150) errors[`${prefix}.title`] = "Máximo 150 caracteres.";
+    if (!isValidDay(milestone.dueDate)) errors[`${prefix}.dueDate`] = "Selecciona una fecha válida.";
+  });
+  return errors;
 }
 
 /**
