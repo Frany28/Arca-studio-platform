@@ -27,21 +27,21 @@ function generalFieldProps(label, error, requiredForCompletion = true) {
 }
 
 /** Selecciona una dirección existente o permite conservar una dirección manual con coordenadas opcionales. */
-function ProjectLocationFields({ errors, form, onChange }) {
+function ProjectLocationFields({ disabled, errors, form, onChange }) {
   const [editing, setEditing] = useState(false);
-  const search = useAddressSuggestions({ enabled: editing, query: form.location, selected: Boolean(form.formattedAddress) });
+  const search = useAddressSuggestions({ enabled: editing && !disabled, query: form.location, selected: Boolean(form.formattedAddress) });
   return (
     <>
       <div className="relative" onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setEditing(false);
       }}>
-        <Input {...generalFieldProps("Ubicación del proyecto", errors.location)}
+        <Input {...generalFieldProps("Ubicación del proyecto", errors.location)} disabled={disabled}
           maxLength={255} value={form.location} placeholder="Ej. Calle 78 Dr. Portillo, Maracaibo"
           onChange={(event) => onChange({ coordinates: "", formattedAddress: null, location: event.target.value, providerPlaceId: null })}
           onFocus={() => setEditing(true)}
           onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} />
         {search.error ? <p role="status" className="text-body-4">Puedes escribir la dirección manualmente. {search.error}</p> : null}
-        <ProjectLocationSuggestions suggestions={search.suggestions} onSelect={(suggestion) => {
+        <ProjectLocationSuggestions suggestions={disabled ? [] : search.suggestions} onSelect={(suggestion) => {
           setEditing(false);
           onChange({
             coordinates: suggestion.latitude == null || suggestion.longitude == null ? "" : `${suggestion.latitude}, ${suggestion.longitude}`,
@@ -51,7 +51,7 @@ function ProjectLocationFields({ errors, form, onChange }) {
           });
         }} />
       </div>
-      <Input {...generalFieldProps("Coordenadas del proyecto", errors.coordinates || errors.latitude || errors.longitude, false)}
+      <Input {...generalFieldProps("Coordenadas del proyecto", errors.coordinates || errors.latitude || errors.longitude, false)} disabled={disabled}
         value={form.coordinates} maxLength={80} placeholder="Latitud, longitud (decimal)"
         onChange={(event) => onChange({ coordinates: event.target.value, formattedAddress: null, providerPlaceId: null })} />
     </>
@@ -80,16 +80,16 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
     <div className="flex flex-col gap-[16px]">
       <p className="sr-only">Los campos marcados son necesarios para finalizar. Para crear el borrador, basta con el nombre y el cliente.</p>
       <div className="project-configuration-grid">
-        <Input {...generalFieldProps("Nombre del proyecto", errors.name)} required maxLength={150}
+        <Input {...generalFieldProps("Nombre del proyecto", errors.name)} disabled={disabled} required maxLength={150}
           value={form.name} placeholder="Ej. Apto. Noventa y Uno" onChange={updateText("name")} />
         <QuoteEntityTagField id="configuration-client" label="Cliente del proyecto" placeholder="Busca un cliente"
           selected={clientField.selectedClient} toTag={toClientTag} remote={clientField.remote}
           query={clientField.query} onQueryChange={clientField.changeQuery} onChange={changeClient}
           emptyMessage="No hay clientes disponibles que coincidan." error={errors.clientId}
           className="project-configuration-tag-field" size="M" showLeadingIcon={false} withAvatar={false} showDisabledTags wrapTags
-          tagGroupPlacement="overlay" explicitSelection disabled={Boolean(projectId)} />
+          tagGroupPlacement="overlay" explicitSelection disabled={disabled || Boolean(projectId)} />
         <AssigneeMultiSelect aria-label="Responsables del proyecto" label="Responsables del proyecto"
-          className="project-configuration-tag-field" size="M" showLeadingIcon={false} showRequiredIndicator wrapTags value={form.assignees}
+          className="project-configuration-tag-field" size="M" disabled={disabled} showLeadingIcon={false} showRequiredIndicator wrapTags value={form.assignees}
           options={assignees.options} loading={assignees.loading} error={errors.assigneeIds || assignees.error}
           showAssignmentFeedback={false} showTagAvatars={false} onChange={(next) => onChange({ assignees: next })} />
       </div>
@@ -99,17 +99,17 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
           onChange={(projectType) => onChange({ projectType: projectType || null })} />
       </div>
       <div className="project-configuration-grid">
-        <Input {...generalFieldProps("Área general", errors.generalArea)} inputMode="decimal"
+        <Input {...generalFieldProps("Área general", errors.generalArea)} disabled={disabled} inputMode="decimal"
           placeholder="Ej. 200 m²" value={form.generalArea} onChange={updateText("generalArea")} />
-        <Input {...generalFieldProps("Área de construcción", errors.constructionArea)} inputMode="decimal"
+        <Input {...generalFieldProps("Área de construcción", errors.constructionArea)} disabled={disabled} inputMode="decimal"
           placeholder="Ej. 80 m²" value={form.constructionArea} onChange={updateText("constructionArea")} />
       </div>
       <div className="project-configuration-grid">
-        <ProjectLocationFields form={form} errors={errors} onChange={onChange} />
+        <ProjectLocationFields disabled={disabled} form={form} errors={errors} onChange={onChange} />
       </div>
       <div className="project-configuration-grid project-configuration-grid--technical border-t border-[var(--color-neutral-200)] pt-[16px]">
         {TECHNICAL_FIELDS.map(([key, label]) => (
-          <TextArea key={key} label={label} required={false} showRequiredIndicator={key === "zoning"}
+          <TextArea key={key} label={label} disabled={disabled} required={false} showRequiredIndicator={key === "zoning"}
             showLabelInfo={key !== "zoning"} showHint={Boolean(errors[key])}
             state={errors[key] ? "Error" : "Default"} hintText={errors[key]} placeholder={key === "zoning" ? ZONING_EXAMPLE : ROOM_EXAMPLE}
             maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize />
