@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Calendar2 } from "iconsax-react";
 import Input from "../../../components/ui/Input/Input.jsx";
 import Label from "../../../components/ui/Label/Label.jsx";
 import DateRangeField from "../../../components/ui/DateRangePicker/DateRangeField.jsx";
@@ -58,7 +59,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
           onChange={(estimatedDeliveryDate) => onChange({ estimatedDeliveryDate })} />
       </div>
 
-      <section className="flex min-w-0 flex-col gap-[16px]" aria-labelledby="project-tracking-stages-title">
+      <section className="flex min-w-0 flex-col gap-[16px] rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] p-[16px]" aria-labelledby="project-tracking-stages-title">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-stages-title" className="text-heading-8 text-[var(--color-text-200)]">Fases del Proyecto</h2>
           <ScheduleAddButton disabled={!canAddStage} onClick={() => onChange({ stages: [...stages, {
@@ -75,10 +76,11 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
             const update = (key) => (value) => onChange({ stages: updateScheduleRow(stages, index, key, value) });
             const hasLinkedMilestones = Boolean(stage.id && milestones.some((milestone) => milestone.stageId === stage.id));
             return (
-              <fieldset key={stage.key} className="project-configuration-row-enter relative min-w-0 rounded-[var(--radius-2)] bg-[var(--color-neutral-10)] p-[16px]">
+              <fieldset key={stage.key} className="project-configuration-row-enter group relative min-w-0 rounded-[var(--radius-2)] bg-[var(--color-neutral-10)] p-[16px] pr-[48px]">
                 <legend className="sr-only">Fase {index + 1}</legend>
                 <div className="project-tracking-fields project-tracking-fields--stage">
                   <ScheduleInput label={`Fase ${index + 1}`} required maxLength={150}
+                    showLeftIcon leftIcon={<Calendar2 size="18" color="currentColor" />}
                     placeholder={index === 0 ? "Ej. Propuesta inicial" : "Ej. Ejecución"}
                     disabled={disabled} value={stage.name}
                     error={errors[`stages.${index}.name`]} onChange={update("name")} />
@@ -94,7 +96,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
                       } : row),
                     })} />
                 </div>
-                <div className="flex justify-end pt-[8px]">
+                <div className={`absolute right-[8px] top-[8px] transition-opacity duration-150 motion-reduce:transition-none ${index === 0 ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" : ""}`}>
                   <ScheduleRemoveButton disabled={disabled || hasLinkedMilestones} label={`Quitar fase ${index + 1}`}
                     onClick={() => onChange({ stages: stages.filter((row) => row.key !== stage.key) })} />
                 </div>
@@ -105,7 +107,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
         </div>
       </section>
 
-      <section className="flex min-w-0 flex-col gap-[16px]" aria-labelledby="project-tracking-milestones-title">
+      <section className="flex min-w-0 flex-col gap-[16px] border-b border-[var(--color-neutral-200)] pb-[16px]" aria-labelledby="project-tracking-milestones-title">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-milestones-title" className="text-heading-8 text-[var(--color-text-200)]">Hitos del Proyecto</h2>
           <ScheduleAddButton disabled={!canAddMilestone} onClick={() => onChange({ milestones: [...milestones, {
@@ -115,16 +117,17 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
         {milestones.map((milestone, index) => {
           const update = (key) => (value) => onChange({ milestones: updateScheduleRow(milestones, index, key, value) });
           return (
-            <div key={milestone.key} className="project-configuration-row-enter relative min-w-0 border-t border-[var(--color-neutral-200)] py-[16px]">
+            <div key={milestone.key} className="project-configuration-row-enter group relative min-w-0 border-t border-[var(--color-neutral-200)] py-[16px] pr-[48px]">
               <div className="project-tracking-fields project-tracking-fields--milestone">
-                <ScheduleInput label={`Hito ${index + 1}`} required maxLength={150} disabled={disabled}
+                <ScheduleInput label="Hito" required maxLength={150} disabled={disabled}
+                  showLeftIcon leftIcon={<Calendar2 size="18" color="currentColor" />}
                   placeholder={index === 0 ? "Ej. Diseño de interiores" : "Ej. Instalación en sitio"}
                   value={milestone.title} error={errors[`milestones.${index}.title`]} onChange={update("title")} />
                 <ProjectDateField label="Fecha estimada" disabled={disabled} required
                   value={milestone.dueDate} error={errors[`milestones.${index}.dueDate`]}
                   onChange={update("dueDate")} />
               </div>
-              <div className="flex justify-end pt-[8px]">
+              <div className={`absolute right-[8px] top-[8px] transition-opacity duration-150 motion-reduce:transition-none ${index === 0 ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" : ""}`}>
                 <ScheduleRemoveButton disabled={disabled} label={`Quitar hito ${index + 1}`}
                   onClick={() => onChange({ milestones: milestones.filter((row) => row.key !== milestone.key) })} />
               </div>
