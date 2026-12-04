@@ -11,7 +11,7 @@ export const PROJECT_STAGE_STATUSES = Object.freeze([
 export const PROJECT_CONFIGURATION_LIMITS = Object.freeze({
   maxAssignees: 20,
   maxMilestones: 50,
-  maxStages: 30,
+  maxStages: 500,
   maxWarranties: 50,
   textMax: 4000,
 });
@@ -65,17 +65,34 @@ export function buildRequestReference(request) {
 }
 
 /**
- * Progreso general calculado a partir de las fases reales: porcentaje entero de fases finalizadas.
- * Sin fases el progreso es 0 (no hay avance registrado), nunca un valor de ejemplo.
+ * Calcula el avance por fases de igual peso y reserva el 100 % para la finalización real.
+ * Con una o más fases incompletas nunca devuelve 100 por redondeo, incluso al tener
+ * centenares de fases. El cero representa ausencia de fases o ninguna finalizada.
  *
  * @param {Array<{status: string}>} stages - Fases vigentes del proyecto.
- * @returns {number} Progreso 0–100.
+ * @returns {number} Progreso entero de 0 a 100.
  */
 export function computeProgressFromStages(stages) {
   const list = Array.isArray(stages) ? stages : [];
   if (!list.length) return 0;
   const finished = list.filter((stage) => stage.status === PROJECT_STATUS.FINISHED).length;
-  return Math.round((finished / list.length) * 100);
+  if (finished === 0) return 0;
+  if (finished === list.length) return 100;
+  return Math.max(1, Math.min(99, Math.round((finished / list.length) * 100)));
+}
+
+/**
+ * Determina si todas las fases vigentes han terminado, sin confundir un proyecto
+ * sin fases con uno completado. Este indicador es independiente del cierre
+ * administrativo del proyecto y no modifica el estado del flujo comercial.
+ *
+ * @param {Array<{status: string}>} stages - Fases vigentes del proyecto.
+ * @returns {boolean} true únicamente si existe al menos una fase y todas terminaron.
+ */
+export function areProjectStagesFinished(stages) {
+  return Array.isArray(stages)
+    && stages.length > 0
+    && stages.every((stage) => stage.status === PROJECT_STATUS.FINISHED);
 }
 
 /**
