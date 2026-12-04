@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  areProjectStagesFinished,
   buildRequestReference,
   computeProgressFromStages,
   earliestStageStartDate,
@@ -108,6 +109,20 @@ test("el progreso se calcula de las fases reales y la fecha de inicio es la prim
   assert.equal(computeProgressFromStages([{ status: "pending" }]), 0, "volver de finalizada a pendiente revierte el avance");
   assert.equal(earliestStageStartDate([{ startDate: "2026-12-11" }, { startDate: "2026-12-01" }, { startDate: null }]), "2026-12-01");
   assert.equal(earliestStageStartDate([]), null);
+});
+
+test("con cientos de fases el 100 % solo existe cuando todas terminaron", () => {
+  const stages = Array.from({ length: 500 }, (_, index) => ({ status: index === 499 ? "pending" : "finished" }));
+  assert.equal(computeProgressFromStages(stages), 99, "el redondeo nunca anticipa la finalización");
+  assert.equal(areProjectStagesFinished(stages), false);
+  stages[499].status = "finished";
+  assert.equal(computeProgressFromStages(stages), 100);
+  assert.equal(areProjectStagesFinished(stages), true);
+  stages.push({ status: "in_process" });
+  assert.equal(computeProgressFromStages(stages), 99, "agregar una fase recalcula el denominador");
+  assert.equal(areProjectStagesFinished(stages), false);
+  assert.equal(areProjectStagesFinished([]), false);
+  assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "pending" }]), 50);
 });
 
 test("los esquemas admiten guardados parciales y rechazan fechas incoherentes", () => {
