@@ -97,10 +97,12 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
                       } : row),
                     })} />
                 </div>
-                <div className={`absolute right-[8px] top-[8px] transition-opacity duration-150 motion-reduce:transition-none ${index === 0 ? "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" : ""}`}>
-                  <ScheduleRemoveButton plain disabled={disabled || hasLinkedMilestones} label={`Quitar fase ${index + 1}`}
-                    onClick={() => onChange({ stages: stages.filter((row) => row.key !== stage.key) })} />
-                </div>
+                {index > 0 ? (
+                  <div className="absolute right-0 top-0">
+                    <ScheduleRemoveButton plain disabled={disabled || hasLinkedMilestones} label={`Quitar fase ${index + 1}`}
+                      onClick={() => onChange({ stages: stages.filter((row) => row.key !== stage.key) })} />
+                  </div>
+                ) : null}
                 {hasLinkedMilestones ? <p className="text-body-4 text-[var(--color-text-100)]">Esta fase tiene hitos asociados y no puede retirarse desde este formulario.</p> : null}
               </fieldset>
             );
