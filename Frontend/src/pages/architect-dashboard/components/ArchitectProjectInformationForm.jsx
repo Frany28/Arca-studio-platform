@@ -112,7 +112,8 @@ export default function ArchitectProjectInformationForm({ disabled, errors, form
           <TextArea key={key} label={label} disabled={disabled} required={false} showRequiredIndicator={key === "zoning"}
             showLabelInfo={key !== "zoning"} showHint={Boolean(errors[key])}
             state={errors[key] ? "Error" : "Default"} hintText={errors[key]} placeholder={key === "zoning" ? ZONING_EXAMPLE : ROOM_EXAMPLE}
-            maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize />
+            maxLength={4000} minHeight={100} value={form[key]} onChange={updateText(key)} resize
+            textareaClassName={String(form[key] ?? "").trim() ? "overflow-y-auto" : "overflow-y-hidden"} />
         ))}
       </div>
     </div>
