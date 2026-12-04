@@ -24,10 +24,10 @@ export function ScheduleAddButton({ children, disabled, onClick }) {
   );
 }
 
-export function ScheduleRemoveButton({ label, disabled, onClick }) {
+export function ScheduleRemoveButton({ label, disabled, onClick, plain = false }) {
   return (
     <Button theme="Primary" type="Link" size="S" fitContent showText={false}
-      disabled={disabled} showRightIcon={false} iconLeft={<CloseCircle size="20" color="currentColor" />}
+      disabled={disabled} showRightIcon={false} iconLeft={plain ? <span aria-hidden="true" className="text-[20px] font-light leading-none">×</span> : <CloseCircle size="20" color="currentColor" />}
       aria-label={label} onClick={onClick} />
   );
 }
