@@ -129,20 +129,36 @@ export function parseCoordinates(value) {
   return { latitude: Number(parts[1]), longitude: Number(parts[2]) };
 }
 
-/** Valida los límites de almacenamiento sin exigir campos reservados para la finalización. */
-export function validateGeneralForm(form) {
+/**
+ * Valida los datos del borrador y, al avanzar, exige los campos señalados con asterisco.
+ * La creación/guardado de borradores mantiene su contrato flexible: nombre y cliente
+ * son necesarios para identificar el proyecto; los demás se exigen al continuar.
+ *
+ * @param {Object} form Datos de Información general.
+ * @param {{ requireCompletion?: boolean }} [options] Exige los campos marcados con *.
+ * @returns {Record<string, string>} Errores por campo.
+ */
+export function validateGeneralForm(form, { requireCompletion = false } = {}) {
   const errors = {};
   const nameError = describeProjectNameError(form.name);
   if (nameError) errors.name = nameError;
   if (!form.clientId) errors.clientId = "Selecciona un cliente existente.";
   if (form.assignees.length > 20) errors.assigneeIds = "Selecciona hasta 20 responsables.";
+  else if (requireCompletion && !form.assignees.length) errors.assigneeIds = "Asigna al menos un responsable.";
+  if (requireCompletion && !form.projectType) errors.projectType = "Selecciona el tipo de proyecto.";
   for (const key of ["generalArea", "constructionArea"]) {
     const value = parseProjectArea(form[key], form[`${key}Unit`]);
-    if (value !== null && !(value > 0 && value <= 99999999.99)) {
+    if (requireCompletion && value === null) {
+      errors[key] = key === "generalArea" ? "Indica el área general." : "Indica el área de construcción.";
+    } else if (value !== null && !(value > 0 && value <= 99999999.99)) {
       errors[key] = "Ingresa una superficie positiva cuya conversión a m² tenga como máximo dos decimales (máximo 99.999.999,99 m²).";
     }
   }
   if (!parseCoordinates(form.coordinates)) errors.coordinates = "Escribe latitud y longitud decimales, separadas por una coma (hasta 7 decimales).";
+  if (requireCompletion && String(form.location ?? "").trim().length < 5) {
+    errors.location = "Indica una ubicación de al menos 5 caracteres.";
+  }
+  if (requireCompletion && !String(form.zoning ?? "").trim()) errors.zoning = "Describe la zonificación.";
   return errors;
 }
 
