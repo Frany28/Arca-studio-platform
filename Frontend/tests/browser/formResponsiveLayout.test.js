@@ -265,6 +265,25 @@ test("Escritorio 1440 px: Configuración conserva la geometría de sus controles
   }
 });
 
+test("Nuevo proyecto: los iconos informativos explican los campos técnicos", async (context) => {
+  const page = await openForm(context, "/dashboard-arquitecto/nuevo-proyecto", { theme: "dark" });
+  const descriptions = [
+    ["procedimientos", /trabajos y métodos previstos/],
+    ["condiciones", /condiciones que pueden influir en la ejecución/],
+    ["equipo utilizado", /herramientas, equipos y maquinaria/],
+  ];
+  for (const [field, expected] of descriptions) {
+    const help = page.getByRole("button", { name: `Información sobre ${field}` });
+    await help.click();
+    assert.equal(await help.getAttribute("aria-expanded"), "true");
+    assert.match(await page.getByRole("tooltip").innerText(), expected);
+    await page.keyboard.press("Escape");
+    assert.equal(await help.getAttribute("aria-expanded"), "false");
+  }
+  assert.equal(await page.getByRole("button", { name: "Información sobre zonificación" }).count(), 0);
+  assert.equal(await page.getByRole("textbox", { name: "Procedimientos" }).count(), 1);
+});
+
 test("Nuevo proyecto: el arquitecto conserva su navegación y no puede acceder al formulario administrativo", async (context) => {
   const page = await openForm(context, "/dashboard-arquitecto/nuevo-proyecto", { role: "architect" });
   await page.getByText("Solo los administradores pueden crear y configurar proyectos.").waitFor();
