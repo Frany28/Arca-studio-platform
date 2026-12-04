@@ -46,7 +46,7 @@ test("no se permiten fases exactamente repetidas y se respeta el límite", () =>
   const duplicate = validateTrackingForm(tracking({ stages: [stage(), stage({ key: "s-other" })] }));
   assert.ok(duplicate["stages.1.name"]);
   const tooMany = validateTrackingForm(tracking({
-    stages: Array.from({ length: 31 }, (_, i) => stage({ key: `s-${i}`, name: `Fase ${i}` })),
+    stages: Array.from({ length: 501 }, (_, i) => stage({ key: `s-${i}`, name: `Fase ${i}` })),
   }));
   assert.ok(tooMany.stages);
 });
@@ -68,4 +68,16 @@ test("las fases e hitos recuperados conservan identidades y orden en el payload"
   assert.deepEqual(payload.milestones.map(({ id }) => id), [93, 81]);
   assert.equal(payload.milestones[0].stageId, undefined);
   assert.equal(previewProgress(original.stages), 50);
+});
+
+test("la vista previa nunca indica 100 % si queda una fase pendiente", () => {
+  const stages = Array.from({ length: 200 }, (_, index) => stage({
+    key: `s-${index}`, name: `Fase ${index + 1}`, status: index === 199 ? "pending" : "finished",
+  }));
+  assert.equal(previewProgress(stages), 99);
+  stages[199].status = "finished";
+  assert.equal(previewProgress(stages), 100);
+  stages.push(stage({ key: "nueva", name: "Fase nueva", status: "pending" }));
+  assert.equal(previewProgress(stages), 99);
+  assert.equal(previewProgress([]), 0);
 });
