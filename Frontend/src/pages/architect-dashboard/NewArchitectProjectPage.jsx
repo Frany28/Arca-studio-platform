@@ -1,7 +1,8 @@
-import { useParams, Link } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { getUserDisplay } from "../../auth/userDisplay.js";
 import NotificationsDrawer from "../../components/EnvironmentNotificationsDrawer.jsx";
+import Loader from "../../components/ui/Loader/Loader.jsx";
 import { useDashboardNavigation } from "../../hooks/useDashboardNavigation.js";
 import InternalDashboardLayout from "../../layouts/InternalDashboardLayout.jsx";
 import useProjectConfiguration from "../project-configuration/hooks/useProjectConfiguration.js";
@@ -16,6 +17,7 @@ export default function NewArchitectProjectPage() {
   const currentUser = getUserDisplay(user);
   const navigation = useDashboardNavigation({ projectRows: NO_PROJECT_ROWS, roleCode: currentUser.roleCode });
   const { projectId: routeId } = useParams();
+  const [searchParams] = useSearchParams();
   const projectId = routeId ? Number(routeId) : null;
   const canCreate = currentUser.roleCode === "admin";
   const invalidId = Boolean(routeId) && (!Number.isSafeInteger(projectId) || projectId < 1);
@@ -32,7 +34,9 @@ export default function NewArchitectProjectPage() {
             <p role="status">{!canCreate ? "Solo los administradores pueden crear y configurar proyectos." : error || "Este proyecto ya salió de borrador."}</p>
             <Link className="underline" to={canCreate ? "/gestion-proyectos" : "/dashboard-arquitecto"}>Volver</Link>
           </div>
-        ) : workflow.loading ? <p role="status">Cargando borrador…</p> : (
+        ) : workflow.loading ? (
+          <Loader preset="projectConfiguration" section={searchParams.get("etapa")} label="Cargando borrador del proyecto" />
+        ) : (
           <ProjectConfigurationEditor key={projectId ?? "new"} projectId={projectId} workflow={workflow} />
         )}
       </section>

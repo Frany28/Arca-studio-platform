@@ -18,10 +18,13 @@ const migrationsDirectory = new URL("../../prisma/migrations/", import.meta.url)
  * @param {string} [options.stopBefore] - Migración (y posteriores) que no se aplica, para preparar
  *   datos previos y aplicarla después con applyMigration.
  * @param {boolean} [options.recordMigrations] - Registra el historial terminado con sus checksums reales.
+ * @param {Record<string, (client: import("pg").Client) => Promise<void>>} [options.beforeMigrations] - Datos de prueba antes de una migración concreta.
  * @returns {Promise<{ client: import("pg").Client, databaseUrl: string, drop: Function }>} Cliente
  *   conectado a la base migrada, su URL y la función que la elimina.
  */
-export async function createIsolatedMigrationDatabase({ baseUrl, prefix, createApiRoles = false, stopBefore, recordMigrations = false }) {
+export async function createIsolatedMigrationDatabase({
+  baseUrl, prefix, createApiRoles = false, stopBefore, recordMigrations = false, beforeMigrations = {},
+}) {
   const base = new URL(baseUrl);
   assert.ok(LOCAL_HOSTS.includes(base.hostname), "La prueba rechaza hosts remotos.");
   const { default: pg } = await import("pg");
@@ -43,7 +46,7 @@ export async function createIsolatedMigrationDatabase({ baseUrl, prefix, createA
   try {
     await client.connect();
     if (createApiRoles) await createSupabaseApiRoles(client);
-    await applyMigrationHistory(client, stopBefore);
+    await applyMigrationHistory(client, stopBefore, beforeMigrations);
     if (recordMigrations) {
       const names = (await readdir(migrationsDirectory)).filter((name) => /^\d{14}_/.test(name) && (!stopBefore || name < stopBefore)).sort();
       for (const name of names) {
@@ -97,9 +100,10 @@ export async function applyMigration(client, migration) {
  *
  * @param {import("pg").Client} client - Cliente de la base aislada.
  * @param {string} [stopBefore] - Primera migración que no se aplica.
+ * @param {Record<string, Function>} beforeMigrations - Preparación de datos previa por nombre de migración.
  * @returns {Promise<void>}
  */
-async function applyMigrationHistory(client, stopBefore) {
+async function applyMigrationHistory(client, stopBefore, beforeMigrations) {
   // Tabla de control que Prisma crea antes de migrar; la migración D-2 revoca privilegios sobre ella.
   await client.query(`
     create table public._prisma_migrations (
@@ -111,5 +115,8 @@ async function applyMigrationHistory(client, stopBefore) {
   const migrations = (await readdir(migrationsDirectory))
     .filter((name) => /^\d{14}_/.test(name) && (!stopBefore || name < stopBefore))
     .sort();
-  for (const migration of migrations) await applyMigration(client, migration);
+  for (const migration of migrations) {
+    await beforeMigrations[migration]?.(client);
+    await applyMigration(client, migration);
+  }
 }

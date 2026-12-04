@@ -58,7 +58,7 @@ export const putGeneralConfiguration = handle(async (req) => ({
 }));
 
 export const putTrackingConfiguration = handle(async (req) => ({
-  configuration: await saveProjectTrackingConfiguration({ payload: req.body, projectId: req.params.projectId }),
+  configuration: await saveProjectTrackingConfiguration({ payload: req.body, projectId: req.params.projectId, user: req.user }),
 }));
 
 export const putWarrantiesConfiguration = handle(async (req) => ({

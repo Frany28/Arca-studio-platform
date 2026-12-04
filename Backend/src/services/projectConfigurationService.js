@@ -27,11 +27,11 @@ import {
   recordProjectRequestFirstContact,
   renameProjectFolder,
   replaceConfigurationAssignees,
-  replaceTrackingConfiguration,
   updateProjectGeneralConfiguration,
 } from "../repositories/projectConfigurationRepository.js";
 import { evaluateFolderOperation } from "../domain/projectFolderCatalog.js";
 import { assertWarrantyDocumentMove, saveStableProjectWarranties } from "./projectWarrantyService.js";
+import { saveStableProjectTracking } from "./projectTrackingService.js";
 
 const MISSING_REQUIREMENT_MESSAGES = Object.freeze({
   assigneeIds: "Asigna al menos un responsable.",
@@ -176,24 +176,26 @@ async function persistGeneralConfiguration(client, { payload, projectId, user, f
  * Guarda «Seguimiento»: fases, hitos y entrega estimada, y recalcula el progreso desde las fases.
  * Valida fechas civiles y su coherencia antes de escribir, con el proyecto bloqueado.
  *
- * @param {{payload: object, projectId: number}} params - Datos validados.
+ * @param {{payload: object, projectId: number, user: {id: number}}} params - Datos validados.
  * @returns {Promise<object>} Configuración actualizada.
  * @throws {ValidationError} Si hay fechas imposibles o intervalos incoherentes.
  */
-export async function saveProjectTrackingConfiguration({ payload, projectId }) {
-  return writeDraftConfiguration(projectId, async (client) => {
+export async function saveProjectTrackingConfiguration({ payload, projectId, user }) {
+  return writeDraftConfiguration(projectId, async (client, project) => {
     const errors = findTrackingDateErrors(payload);
     if (Object.keys(errors).length) {
       throw new ValidationError(undefined, Object.fromEntries(Object.entries(errors).map(([field, message]) => [
         `body.${field.replace(/\.beforeStart$/, "")}`, message,
       ])));
     }
-    await replaceTrackingConfiguration(client, {
+    await saveStableProjectTracking(client, {
       estimatedDeliveryDate: payload.estimatedDeliveryDate,
       milestones: payload.milestones,
+      previousProgress: project.progress,
       progress: computeProgressFromStages(payload.stages),
       projectId,
       stages: payload.stages,
+      updatedBy: user.id,
     });
   });
 }

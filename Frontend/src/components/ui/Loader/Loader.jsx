@@ -648,6 +648,95 @@ function ProjectRequestFormSkeleton() {
   );
 }
 
+/** Reserva la geometría de los campos con etiqueta del editor de proyectos. */
+function ProjectConfigurationFieldSkeletons({ count, className = "project-configuration-grid", tall = false }) {
+  return (
+    <div className={className}>
+      {Array.from({ length: count }, (_, index) => (
+        <div className="flex min-w-0 flex-col gap-[8px]" key={index}>
+          <SkeletonBlock className="h-[17px] w-[55%] rounded-[var(--radius-1)]" tone="text" delay={index * 45} />
+          <SkeletonBlock className={clsx(tall ? "h-[97px]" : "h-[44px]", "w-full rounded-[var(--radius-2)]")} delay={index * 45 + 20} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Anticipa la tabla compacta de archivos del borrador, con seis columnas. */
+function ProjectConfigurationFilesSkeleton({ rows }) {
+  return (
+    <div className="overflow-hidden rounded-[var(--radius-3)] border border-[var(--color-neutral-200)]"
+      data-skeleton-preset="projectConfigurationFiles">
+      <div className="min-w-[420px]">
+        <SkeletonBlock className="h-[45px] w-full rounded-none" />
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="grid h-[46px] grid-cols-[2fr_repeat(5,minmax(0,1fr))] items-center gap-[12px] border-t border-[var(--color-neutral-200)] px-[12px]">
+            {Array.from({ length: 6 }, (_, column) => (
+              <SkeletonBlock key={column} className="h-[14px] w-4/5 rounded-[var(--radius-1)]"
+                delay={index * 65 + column * 15} tone={column === 0 ? "text" : "muted"} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Replica el encabezado, los pasos y la distribución de la etapa que se está abriendo. */
+function ProjectConfigurationSkeleton({ section }) {
+  const sections = {
+    general: (
+      <div className="flex flex-col gap-[16px]">
+        {[3, 1, 2, 2].map((count, index) => <ProjectConfigurationFieldSkeletons key={index} count={count} />)}
+        <ProjectConfigurationFieldSkeletons count={4} tall
+          className="project-configuration-grid project-configuration-grid--technical border-t border-[var(--color-neutral-200)] pt-[16px]" />
+      </div>
+    ),
+    tracking: (
+      <div className="flex flex-col gap-[16px]">
+        <ProjectConfigurationFieldSkeletons count={2} />
+        <div className="flex flex-col gap-[16px] rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] p-[16px]">
+          <SkeletonBlock className="h-[24px] w-[155px] max-w-full rounded-[var(--radius-1)]" tone="text" />
+          <ProjectConfigurationFieldSkeletons count={3} className="project-tracking-fields" />
+        </div>
+        <SkeletonBlock className="h-[24px] w-[145px] max-w-full rounded-[var(--radius-1)]" tone="text" />
+        <ProjectConfigurationFieldSkeletons count={2} className="project-tracking-fields project-tracking-fields--milestone" />
+      </div>
+    ),
+    files: (
+      <div className="project-configuration-files">
+        <AdminFilesTreeSkeleton rows={4} />
+        <ProjectConfigurationFilesSkeleton rows={4} />
+      </div>
+    ),
+    warranties: <ProjectConfigurationFieldSkeletons count={6} />,
+  };
+  return (
+    <div data-skeleton-preset="projectConfiguration">
+      <div className="flex items-start justify-between gap-[8px] sm:items-center">
+        <div className="flex min-w-0 flex-1 flex-col gap-[4px]">
+          <SkeletonBlock className="h-[58px] w-[260px] max-w-full rounded-[var(--radius-2)]" tone="text" />
+          <SkeletonBlock className="h-[21px] w-[100px] max-w-full rounded-[var(--radius-1)]" tone="muted" />
+        </div>
+        <SkeletonBlock className="h-[41px] w-[112px] shrink-0 rounded-[var(--radius-2)]" />
+      </div>
+      <div className="project-configuration-steps mt-[16px] mb-[32px] sm:mb-[48px]">
+        {Array.from({ length: 4 }, (_, index) => (
+          <div key={index} className="flex min-w-0 flex-col items-center gap-[8px]">
+            <SkeletonBlock className="size-[34px] rounded-full" delay={index * 60} />
+            <SkeletonBlock className="h-[17px] w-[100px] max-w-full rounded-[var(--radius-1)]" tone="text" />
+          </div>
+        ))}
+      </div>
+      {Object.hasOwn(sections, section) ? sections[section] : sections.general}
+      <div className="mt-[16px] flex justify-end gap-[12px] border-t border-[var(--color-neutral-200)] pt-[16px]">
+        <SkeletonBlock className="h-[41px] w-[100px] rounded-[var(--radius-2)]" />
+        <SkeletonBlock className="h-[41px] w-[155px] rounded-[var(--radius-2)]" />
+      </div>
+    </div>
+  );
+}
+
 function AdminRequestDetailsSkeleton() {
   return (
     <div className="flex w-full flex-col gap-[24px]">
@@ -936,6 +1025,10 @@ function Loader({ className, count = 1, label = "Cargando contenido", preset = "
     content = <ProjectRequestStatusSkeleton />;
   } else if (preset === "projectRequestForm") {
     content = <ProjectRequestFormSkeleton />;
+  } else if (preset === "projectConfiguration") {
+    content = <ProjectConfigurationSkeleton section={section} />;
+  } else if (preset === "projectConfigurationFiles") {
+    content = <ProjectConfigurationFilesSkeleton rows={itemCount} />;
   } else if (preset === "adminRequestDetails") {
     content = <AdminRequestDetailsSkeleton />;
   } else if (preset === "detailValue") {

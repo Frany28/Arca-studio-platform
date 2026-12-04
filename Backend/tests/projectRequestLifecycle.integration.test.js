@@ -13,22 +13,59 @@ const enabled = process.env.ARCA_REQUEST_LIFECYCLE_DB_TESTS === "1";
 const skip = !enabled && "Requiere PostgreSQL local, ARCA_REQUEST_LIFECYCLE_DB_TESTS=1 y ARCA_REQUEST_LIFECYCLE_TEST_DATABASE_URL.";
 // Límite por archivo reducido para comprobar el 413 sin transferir 50 MB.
 const MAX_FILE_BYTES = 64 * 1024;
+const trackingMigration = "20261204120000_project_tracking_identity";
 
 let database;
 let server;
 let base;
 let modules;
 let seed;
+let legacyDraftId;
 const storage = new Map();
 const deletedKeys = [];
 const sentCodes = [];
 const realFetch = globalThis.fetch;
+
+/** Siembra las cuentas y el borrador histórico antes de aplicar los CHECK de Seguimiento. */
+async function seedLifecycleDatabase(client) {
+  const roleId = async (code) => Number((await client.query("insert into public.roles (code, name) values ($1, $1) returning id", [code])).rows[0].id);
+  const roles = { admin: await roleId("admin"), architect: await roleId("architect"), client: await roleId("client") };
+  const insertClient = async (email) => Number((await client.query(`insert into public.clients (name, email, phone, address, city, country)
+    values ('Cliente prueba', $1, '+584120000002', 'Prueba', 'Caracas', 'VE') returning id`, [email])).rows[0].id);
+  const insertUser = async ({ clientId = null, email, phone, role }) => Number((await client.query(`insert into public.users (role_id, client_id, email, first_name, last_name, password_hash, phone)
+    values ($1, $2, $3, 'Prueba', 'Ciclo', '!login-disabled!', $4) returning id`, [roles[role], clientId, email, phone])).rows[0].id);
+  const ownerClientId = await insertClient("cliente-ciclo@example.test");
+  const strangerClientId = await insertClient("ajeno-ciclo@example.test");
+  seed = {
+    ownerClientId,
+    admin: await insertUser({ email: "admin-ciclo@example.test", phone: "+584120000011", role: "admin" }),
+    architect: await insertUser({ email: "arquitecto-ciclo@example.test", phone: "+584120000012", role: "architect" }),
+    owner: await insertUser({ clientId: ownerClientId, email: "cliente-ciclo@example.test", phone: "+584120000013", role: "client" }),
+    stranger: await insertUser({ clientId: strangerClientId, email: "ajeno-ciclo@example.test", phone: "+584120000014", role: "client" }),
+  };
+
+  // Siembra un borrador anterior al CHECK con los datos que la finalización debe detectar.
+  const legacyDraft = await client.query(`insert into public.projects
+    (client_id, created_by, name, status, public_slug, end_date, project_type, general_area, construction_area, location, zoning)
+    values ($1, $2, 'Borrador histórico', 'draft', 'borrador-historico', '2026-11-30', 'residential', 120, 80, 'Maracaibo, Zulia', 'Sala y cocina.')
+    returning id`, [ownerClientId, seed.admin]);
+  legacyDraftId = Number(legacyDraft.rows[0].id);
+  await client.query("insert into public.project_assignees (project_id, user_id, assigned_by) values ($1, $2, $3)",
+    [legacyDraftId, seed.architect, seed.admin]);
+  const legacyStages = await client.query(`insert into public.project_stages (project_id, name, status, start_date, end_date)
+    values ($1, 'Etapa con fechas invertidas', 'pending', '2026-12-01', '2026-11-30'),
+      ($1, 'Etapa cancelada', 'cancelled', '2026-12-01', '2026-12-10')
+    returning id`, [legacyDraftId]);
+  await client.query(`insert into public.project_milestones (project_id, stage_id, title, due_date)
+    values ($1, $2, 'Hito histórico', '2026-12-01')`, [legacyDraftId, legacyStages.rows[0].id]);
+}
 
 before(async () => {
   if (!enabled) return;
   database = await createIsolatedMigrationDatabase({ recordMigrations: true,
     baseUrl: process.env.ARCA_REQUEST_LIFECYCLE_TEST_DATABASE_URL,
     prefix: "arca_request_lifecycle",
+    beforeMigrations: { [trackingMigration]: seedLifecycleDatabase },
   });
   Object.assign(process.env, {
     AUTH_TOKEN_SECRET: "lifecycle-test-secret-0123456789abcdef0123456789abcdef",
@@ -63,23 +100,6 @@ before(async () => {
     app: (await import("../src/app.js")).default,
   };
   installMemoryStorage(modules.objectStorage);
-
-  const { client } = database;
-  const roleId = async (code) => Number((await client.query("insert into public.roles (code, name) values ($1, $1) returning id", [code])).rows[0].id);
-  const roles = { admin: await roleId("admin"), architect: await roleId("architect"), client: await roleId("client") };
-  const insertClient = async (email) => Number((await client.query(`insert into public.clients (name, email, phone, address, city, country)
-    values ('Cliente prueba', $1, '+584120000002', 'Prueba', 'Caracas', 'VE') returning id`, [email])).rows[0].id);
-  const insertUser = async ({ clientId = null, email, phone, role }) => Number((await client.query(`insert into public.users (role_id, client_id, email, first_name, last_name, password_hash, phone)
-    values ($1, $2, $3, 'Prueba', 'Ciclo', '!login-disabled!', $4) returning id`, [roles[role], clientId, email, phone])).rows[0].id);
-  const ownerClientId = await insertClient("cliente-ciclo@example.test");
-  const strangerClientId = await insertClient("ajeno-ciclo@example.test");
-  seed = {
-    ownerClientId,
-    admin: await insertUser({ email: "admin-ciclo@example.test", phone: "+584120000011", role: "admin" }),
-    architect: await insertUser({ email: "arquitecto-ciclo@example.test", phone: "+584120000012", role: "architect" }),
-    owner: await insertUser({ clientId: ownerClientId, email: "cliente-ciclo@example.test", phone: "+584120000013", role: "client" }),
-    stranger: await insertUser({ clientId: strangerClientId, email: "ajeno-ciclo@example.test", phone: "+584120000014", role: "client" }),
-  };
 
   server = modules.app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
@@ -645,27 +665,44 @@ test("Fase 1.1: seguimiento rechaza fechas inválidas sin modificar datos y fina
     const result = await api(`${path}/tracking`, { body, headers, method: "PUT" });
     assert.equal(result.status, 400, JSON.stringify(result.body));
     assert.equal(result.body.code, "VALIDATION_ERROR");
-    await assert.rejects(saveProjectTrackingConfiguration({ payload: body, projectId }), {
+    await assert.rejects(saveProjectTrackingConfiguration({ payload: body, projectId, user: { id: seed.admin } }), {
       code: "VALIDATION_ERROR", status: 400,
     }, "el servicio también valida cuando se invoca sin middleware HTTP");
     const after = (await api(path, { headers })).body.configuration;
     assert.deepEqual(after, initial, "el guardado fallido es atómico");
   }
-  // Datos válidos para PostgreSQL que el servicio anterior permitía guardar en draft.
-  await database.client.query("update public.projects set end_date = '2026-11-30' where id = $1", [projectId]);
-  let finalized = await api(`${path}/finalize`, { headers, method: "POST" });
+  const legacyPath = `/admin/projects/${legacyDraftId}/configuration`;
+  let finalized = await api(`${legacyPath}/finalize`, { headers, method: "POST" });
   assert.equal(finalized.status, 400, JSON.stringify(finalized.body));
   assert.ok(finalized.body.fields["estimatedDeliveryDate.beforeStart"]);
-  assert.equal(await requestRowStatus(projectId), "draft");
-  assert.equal(Number((await database.client.query("select count(*) from public.project_status_history where project_id = $1", [projectId])).rows[0].count), 0);
-  await database.client.query("update public.projects set end_date = null where id = $1", [projectId]);
-  await database.client.query("update public.project_stages set end_date = '2026-11-30' where project_id = $1 and deleted_at is null", [projectId]);
-  finalized = await api(`${path}/finalize`, { headers, method: "POST" });
+  assert.equal(await requestRowStatus(legacyDraftId), "draft");
+  assert.equal(Number((await database.client.query("select count(*) from public.project_status_history where project_id = $1", [legacyDraftId])).rows[0].count), 0);
+  await database.client.query("update public.projects set end_date = null where id = $1", [legacyDraftId]);
+  finalized = await api(`${legacyPath}/finalize`, { headers, method: "POST" });
   assert.equal(finalized.status, 400);
   assert.ok(finalized.body.fields["stages.0.endDate"]);
-  const repaired = await api(`${path}/tracking`, { body: { ...tracking, estimatedDeliveryDate: "2026-12-01" }, headers, method: "PUT" });
-  assert.equal(repaired.status, 200);
-  finalized = await api(`${path}/finalize`, { headers, method: "POST" });
+  const legacy = (await api(legacyPath, { headers })).body.configuration;
+  const [{ id: milestoneId, stageId, title, dueDate }] = legacy.milestones;
+  const body = { ...tracking, estimatedDeliveryDate: "2026-12-01" };
+  const dangling = await api(`${legacyPath}/tracking`, {
+    body: { ...body, milestones: [{ id: milestoneId, title, dueDate }] }, headers, method: "PUT",
+  });
+  assert.equal(dangling.status, 400);
+  assert.ok(dangling.body.fields["body.milestones.0.id"]);
+  assert.deepEqual((await api(legacyPath, { headers })).body.configuration, legacy);
+  const repaired = await api(`${legacyPath}/tracking`, { body, headers, method: "PUT" });
+  assert.equal(repaired.status, 200, JSON.stringify(repaired.body));
+  assert.deepEqual(repaired.body.configuration.milestones, []);
+  assert.equal(repaired.body.configuration.progress, 0);
+  const retired = (await database.client.query(`select id::int, status, start_date::text, end_date::text
+    from public.project_stages where project_id = $1 and deleted_at is not null order by id`, [legacyDraftId])).rows;
+  assert.deepEqual(retired, legacy.stages.map((stage) => ({
+    id: stage.id, status: stage.status, start_date: stage.startDate, end_date: stage.endDate,
+  })));
+  const linked = (await database.client.query(`select stage_id::int, deleted_at is not null as retired
+    from public.project_milestones where id = $1`, [milestoneId])).rows[0];
+  assert.deepEqual(linked, { stage_id: stageId, retired: true });
+  finalized = await api(`${legacyPath}/finalize`, { headers, method: "POST" });
   assert.equal(finalized.status, 200, JSON.stringify(finalized.body));
   assert.equal(finalized.body.configuration.latitude, null);
   assert.equal(finalized.body.configuration.longitude, null);
@@ -704,6 +741,106 @@ test("Fase 1.1: DATE vuelve idéntica con UTC+14, Caracas y DateStyle alternativ
     else process.env.TZ = previousZone;
     await database.client.query("reset datestyle; reset time zone");
   }
+});
+
+test("PostgreSQL y HTTP: Seguimiento crea, edita, elimina y reabre conservando ids, orden y progreso", { skip }, async () => {
+  const { headers, path, projectId } = await configuredDraft();
+  const initialBody = {
+    estimatedDeliveryDate: "2027-03-31",
+    milestones: [
+      { dueDate: "2027-03-10", title: "Segundo por fecha" },
+      { dueDate: "2027-02-10", title: "Primero en pantalla" },
+    ],
+    stages: [
+      { endDate: "2027-01-31", name: "Diseño", startDate: "2027-01-01", status: "finished" },
+      { endDate: "2027-03-15", name: "Obra", startDate: "2027-02-01", status: "pending" },
+    ],
+  };
+  const created = await api(`${path}/tracking`, { body: initialBody, headers, method: "PUT" });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const first = created.body.configuration;
+  assert.equal(first.progress, 50);
+  assert.deepEqual(first.milestones.map((row) => row.title), initialBody.milestones.map((row) => row.title));
+  const [design, construction] = first.stages;
+  const [secondByDate, firstOnScreen] = first.milestones;
+  // El endpoint no crea asociaciones. Simula una relación existente en PostgreSQL.
+  await database.client.query("update public.project_milestones set stage_id = $1 where id = $2",
+    [design.id, secondByDate.id]);
+
+  const editedBody = {
+    estimatedDeliveryDate: null,
+    milestones: [
+      { dueDate: "2027-03-12", id: secondByDate.id, title: "Entrega editada" },
+      { dueDate: "2027-03-20", title: "Visita nueva" },
+    ],
+    stages: [
+      { endDate: "2027-02-02", id: design.id, name: "Diseño actualizado", startDate: "2027-01-01", status: "pending" },
+      { endDate: "2027-03-25", name: "Instalación", startDate: "2027-03-01", status: "finished" },
+    ],
+  };
+  const edited = await api(`${path}/tracking`, { body: editedBody, headers, method: "PUT" });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  const reopened = (await api(path, { headers })).body.configuration;
+  assert.equal(reopened.estimatedDeliveryDate, null);
+  assert.equal(reopened.progress, 50);
+  assert.equal(reopened.stages[0].id, design.id, "editar conserva el id de la fase");
+  assert.equal(reopened.milestones[0].id, secondByDate.id, "editar conserva el id del hito");
+  assert.equal(reopened.milestones[0].stageId, design.id, "editar conserva la asociación");
+  assert.deepEqual(reopened.milestones.map((row) => row.title), ["Entrega editada", "Visita nueva"], "conserva orden de pantalla");
+  const retired = await database.client.query(`select id, deleted_at is not null as deleted
+    from public.project_stages where id = $1
+    union all select id, deleted_at is not null from public.project_milestones where id = $2`,
+  [construction.id, firstOnScreen.id]);
+  assert.equal(retired.rowCount, 2);
+  assert.ok(retired.rows.every((row) => row.deleted), "las omitidas quedan retiradas, no borradas");
+  assert.equal(Number((await database.client.query("select count(*) from public.project_progress_updates where project_id = $1", [projectId])).rows[0].count), 1,
+    "50 → 50 no duplica historial; el primer 0 → 50 sí se registra");
+
+  const repeated = await api(`${path}/tracking`, { body: {
+    ...editedBody,
+    milestones: reopened.milestones.map(({ dueDate, id, title }) => ({ dueDate, id, title })),
+    stages: reopened.stages.map(({ endDate, id, name, startDate, status }) => ({ endDate, id, name, startDate, status })),
+  }, headers, method: "PUT" });
+  assert.equal(repeated.status, 200, JSON.stringify(repeated.body));
+  assert.deepEqual(repeated.body.configuration.stages.map((row) => row.id), reopened.stages.map((row) => row.id));
+  assert.deepEqual(repeated.body.configuration.milestones.map((row) => row.id), reopened.milestones.map((row) => row.id));
+
+  const current = repeated.body.configuration;
+  const body = {
+    estimatedDeliveryDate: "2027-04-01",
+    milestones: current.milestones.toReversed().map(({ dueDate, id, title }) => ({ dueDate, id, title })),
+    stages: current.stages.map(({ endDate, id, name, startDate }) => ({ endDate, id, name, startDate, status: "pending" })),
+  };
+  const readStoredTracking = () => database.client.query(`select
+    (select to_jsonb(p) from public.projects p where id = $1) as project,
+    (select jsonb_agg(to_jsonb(s) order by id) from public.project_stages s where project_id = $1) as stages,
+    (select jsonb_agg(to_jsonb(m) order by id) from public.project_milestones m where project_id = $1) as milestones,
+    (select jsonb_agg(to_jsonb(u) order by id) from public.project_progress_updates u where project_id = $1) as history`,
+  [projectId]);
+  const beforeFailure = (await readStoredTracking()).rows[0];
+  await database.client.query(`create function public.tracking_fail_commit() returns trigger language plpgsql as $$
+    begin raise exception using errcode = '23503', message = 'Fallo de prueba al confirmar el historial'; end $$;
+    create constraint trigger tracking_fail_commit after insert on public.project_progress_updates
+      deferrable initially deferred for each row execute function public.tracking_fail_commit()`);
+  try {
+    const failed = await api(`${path}/tracking`, { body, headers, method: "PUT" });
+    assert.deepEqual([failed.status, failed.body.code], [409, "PROJECT_CONFIGURATION_CONFLICT"]);
+    assert.deepEqual((await readStoredTracking()).rows[0], beforeFailure, "revierte las cuatro tablas al fallar el COMMIT");
+  } finally {
+    await database.client.query("drop trigger tracking_fail_commit on public.project_progress_updates; drop function public.tracking_fail_commit()");
+  }
+
+  assert.equal((await api(`${path}/tracking`, { body, headers, method: "PUT" })).status, 200);
+  const afterReopen = (await api(path, { headers })).body.configuration;
+  assert.equal(afterReopen.progress, 0);
+  assert.equal(afterReopen.estimatedDeliveryDate, body.estimatedDeliveryDate);
+  assert.deepEqual(afterReopen.stages.map((row) => row.id), body.stages.map((row) => row.id));
+  assert.deepEqual(afterReopen.milestones.map((row) => row.id), body.milestones.map((row) => row.id));
+  const persisted = (await readStoredTracking()).rows[0];
+  assert.equal(persisted.project.progress, 0);
+  assert.equal(persisted.stages.find((row) => row.id === body.stages[1].id).completed_at, null);
+  assert.equal(persisted.milestones.find((row) => row.id === secondByDate.id).stage_id, design.id);
+  assert.deepEqual(persisted.history.map((row) => [row.progress, row.updated_by]), [[50, seed.admin], [0, seed.admin]]);
 });
 
 test("Fase 1.1: seguimiento y finalizar concurrentes conservan una configuración e historial coherentes", { skip }, async () => {
@@ -911,15 +1048,15 @@ test("PostgreSQL y HTTP: configurar el borrador precarga la solicitud, guarda po
   assert.equal(warranties.status, 200);
   assert.equal(warranties.body.configuration.warranties.length, 1);
 
-  // Carpetas y archivos del borrador. La aprobación ya creó las 18 carpetas predeterminadas.
+  // La aprobación crea las 22 carpetas del catálogo vigente, incluidas las de archivística.
   const initialFolders = await api(`${path}/files`, { headers: headers.admin });
-  // Respuesta HTTP real: las 18 carpetas en el orden del catálogo (preorden confirmado).
+  assert.equal(initialFolders.status, 200);
   assert.deepEqual(initialFolders.body.folders.map((candidate) => candidate.systemKey), [
     "cover", "renders", "renders.models", "renders.models.initial_proposal", "renders.models.final_proposal",
     "renders.images", "renders.images.initial_proposal", "renders.images.initial_proposal.before",
     "renders.images.execution", "renders.images.final_result", "renders.videos", "renders.videos.initial_proposal",
-    "renders.videos.execution", "renders.videos.final_result", "documents", "documents.initial_proposal",
-    "documents.warranties", "client_files",
+    "renders.videos.execution", "renders.videos.final_result", "documents", "documents.quotes", "documents.initial_proposal",
+    "documents.records", "documents.plans", "documents.warranties", "documents.additional", "client_files",
   ]);
   const byKey = new Map(initialFolders.body.folders.map((candidate) => [candidate.systemKey, candidate]));
   assert.deepEqual([byKey.get("renders.models").name, byKey.get("documents.warranties").name], ["Panorámicas", "Garantías"]);

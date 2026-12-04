@@ -100,8 +100,12 @@ test("finalizar exige los campos marcados en Figma y fases completas", () => {
 
 test("el progreso se calcula de las fases reales y la fecha de inicio es la primera fase", () => {
   assert.equal(computeProgressFromStages([]), 0);
+  assert.equal(computeProgressFromStages([{ status: "pending" }, { status: "pending" }]), 0);
+  assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "pending" }]), 50);
   assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "in_process" }, { status: "pending" }]), 33);
   assert.equal(computeProgressFromStages([{ status: "finished" }, { status: "finished" }]), 100);
+  assert.equal(computeProgressFromStages([{ status: "finished" }]), 100, "eliminar una fase recalcula el denominador");
+  assert.equal(computeProgressFromStages([{ status: "pending" }]), 0, "volver de finalizada a pendiente revierte el avance");
   assert.equal(earliestStageStartDate([{ startDate: "2026-12-11" }, { startDate: "2026-12-01" }, { startDate: null }]), "2026-12-01");
   assert.equal(earliestStageStartDate([]), null);
 });

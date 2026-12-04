@@ -19,15 +19,17 @@ function toNumberOrNull(value) {
  *
  * @param {import("pg").PoolClient} client - Cliente de la transacción.
  * @param {number} projectId - Proyecto.
- * @returns {Promise<{id: number, status: string, clientId: number}|null>} Estado bloqueado.
+ * @returns {Promise<{id: number, status: string, clientId: number, progress: number}|null>} Estado bloqueado.
  */
 export async function lockProjectForConfiguration(client, projectId) {
   const result = await client.query(
-    `select id, status, client_id from public.projects where id = $1 and deleted_at is null for update`,
+    `select id, status, client_id, progress from public.projects where id = $1 and deleted_at is null for update`,
     [projectId],
   );
   const row = result.rows[0];
-  return row ? { clientId: Number(row.client_id), id: Number(row.id), status: row.status } : null;
+  return row ? {
+    clientId: Number(row.client_id), id: Number(row.id), progress: Number(row.progress), status: row.status,
+  } : null;
 }
 
 /**
@@ -77,8 +79,9 @@ export async function findProjectConfiguration(projectId, executor = { query }) 
       [projectId],
     ),
     executor.query(
-      `select id, title, to_char(due_date, 'YYYY-MM-DD') as due_date from public.project_milestones
-       where project_id = $1 and deleted_at is null order by due_date, id`,
+      `select id, stage_id, title, to_char(due_date, 'YYYY-MM-DD') as due_date, sort_order
+       from public.project_milestones
+       where project_id = $1 and deleted_at is null order by sort_order, id`,
       [projectId],
     ),
     executor.query(
@@ -106,7 +109,12 @@ export async function findProjectConfiguration(projectId, executor = { query }) 
 
   return {
     assignees: assignees.rows.map((row) => ({ id: Number(row.id), name: row.name || "Usuario", roleCode: row.role_code })),
-    milestones: milestones.rows.map((row) => ({ dueDate: row.due_date, id: Number(row.id), title: row.title })),
+    milestones: milestones.rows.map((row) => ({
+      dueDate: row.due_date,
+      id: Number(row.id),
+      stageId: toNumberOrNull(row.stage_id),
+      title: row.title,
+    })),
     project,
     request: request.rows[0] || null,
     stages: stages.rows.map((row) => ({
@@ -196,38 +204,135 @@ export async function replaceConfigurationAssignees(client, { assignedBy, assign
 }
 
 /**
- * Sustituye fases e hitos del proyecto bloqueado (se retiran los anteriores con deleted_at, sin
- * borrar historial) y guarda la fecha de entrega estimada y el progreso calculado.
+ * Bloquea y devuelve las fases e hitos vigentes del proyecto para planificar un guardado estable.
+ * Incluye `stageId` porque una edición de un hito debe conservar su asociación existente.
  *
  * @param {import("pg").PoolClient} client - Cliente de la transacción.
- * @param {object} params - Proyecto, fases, hitos, entrega estimada y progreso.
- * @param {string|null} params.estimatedDeliveryDate - Fecha de entrega estimada (end_date).
- * @param {Array<{title: string, dueDate: string}>} params.milestones - Hitos validados.
- * @param {number} params.progress - Progreso calculado desde las fases.
- * @param {number} params.projectId - Proyecto bloqueado.
- * @param {Array<object>} params.stages - Fases validadas, en orden.
- * @returns {Promise<void>} Finaliza al guardar.
+ * @param {number} projectId - Proyecto ya bloqueado.
+ * @returns {Promise<{stages: object[], milestones: object[]}>} Filas activas bloqueadas.
  */
-export async function replaceTrackingConfiguration(client, { estimatedDeliveryDate, milestones, progress, projectId, stages }) {
-  await client.query(`update public.project_milestones set deleted_at = now(), updated_at = now() where project_id = $1 and deleted_at is null`, [projectId]);
-  await client.query(`update public.project_stages set deleted_at = now(), updated_at = now() where project_id = $1 and deleted_at is null`, [projectId]);
-  for (const [index, stage] of stages.entries()) {
-    await client.query(
-      `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, completed_at)
-       values ($1, $2, $3::public.project_status, $4, $5, $6, case when $3 = 'finished' then now() else null end)`,
-      [projectId, stage.name, stage.status, index + 1, stage.startDate, stage.endDate],
-    );
-  }
-  for (const milestone of milestones) {
-    await client.query(
-      `insert into public.project_milestones (project_id, title, due_date, status) values ($1, $2, $3, 'pending')`,
-      [projectId, milestone.title, milestone.dueDate],
-    );
-  }
+export async function lockActiveTrackingRows(client, projectId) {
+  const stages = await client.query(
+    `select id from public.project_stages where project_id = $1 and deleted_at is null order by sort_order, id for update`,
+    [projectId],
+  );
+  const milestones = await client.query(
+    `select id, stage_id from public.project_milestones
+     where project_id = $1 and deleted_at is null order by sort_order, id for update`,
+    [projectId],
+  );
+  return {
+    milestones: milestones.rows.map((row) => ({ id: Number(row.id), stageId: toNumberOrNull(row.stage_id) })),
+    stages: stages.rows.map((row) => ({ id: Number(row.id) })),
+  };
+}
+
+/**
+ * Actualiza una fase identificada del mismo proyecto y mantiene su fecha de finalización real.
+ * `completed_at` se fija al entrar en finished, se conserva mientras siga finished y se limpia al salir.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{projectId: number, stage: object}} params - Proyecto y fase planificada.
+ * @returns {Promise<void>}
+ */
+export async function updateTrackingStage(client, { projectId, stage }) {
+  await client.query(
+    `update public.project_stages
+     set name = $3, status = $4::public.project_status, sort_order = $5, start_date = $6, end_date = $7,
+       completed_at = case when $4 = 'finished' then coalesce(completed_at, now()) else null end,
+       updated_at = now()
+     where id = $1 and project_id = $2 and deleted_at is null`,
+    [stage.id, projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate],
+  );
+}
+
+/**
+ * Inserta una fase nueva del proyecto con el orden enviado y su estado inicial validado.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{projectId: number, stage: object}} params - Proyecto y fase nueva.
+ * @returns {Promise<void>}
+ */
+export async function insertTrackingStage(client, { projectId, stage }) {
+  await client.query(
+    `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, completed_at)
+     values ($1, $2, $3::public.project_status, $4, $5, $6, case when $3 = 'finished' then now() else null end)`,
+    [projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate],
+  );
+}
+
+/**
+ * Actualiza un hito identificado sin modificar su `stage_id`, estado ni fecha de finalización.
+ * Así una edición de título, fecha u orden no rompe relaciones ajenas a esta pantalla.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{projectId: number, milestone: object}} params - Proyecto e hito planificado.
+ * @returns {Promise<void>}
+ */
+export async function updateTrackingMilestone(client, { milestone, projectId }) {
+  await client.query(
+    `update public.project_milestones set title = $3, due_date = $4, sort_order = $5, updated_at = now()
+     where id = $1 and project_id = $2 and deleted_at is null`,
+    [milestone.id, projectId, milestone.title, milestone.dueDate, milestone.sortOrder],
+  );
+}
+
+/**
+ * Inserta un hito nuevo sin inventar una asociación con una fase; el orden sí se persiste.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{projectId: number, milestone: object}} params - Proyecto e hito nuevo.
+ * @returns {Promise<void>}
+ */
+export async function insertTrackingMilestone(client, { milestone, projectId }) {
+  await client.query(
+    `insert into public.project_milestones (project_id, title, due_date, status, sort_order)
+     values ($1, $2, $3, 'pending', $4)`,
+    [projectId, milestone.title, milestone.dueDate, milestone.sortOrder],
+  );
+}
+
+/**
+ * Retira mediante `deleted_at` las fases o hitos omitidos, sin borrar su historial ni relaciones.
+ * Los nombres de tabla son internos y cerrados; ninguna entrada HTTP se concatena en SQL.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{collection: "stages"|"milestones", ids: number[], projectId: number}} params - Filas a retirar.
+ * @returns {Promise<void>}
+ */
+export async function retireTrackingRows(client, { collection, ids, projectId }) {
+  if (!ids.length) return;
+  const table = collection === "stages" ? "project_stages" : "project_milestones";
+  await client.query(
+    `update public.${table} set deleted_at = now(), updated_at = now()
+     where project_id = $1 and id = any($2::bigint[]) and deleted_at is null`,
+    [projectId, ids],
+  );
+}
+
+/**
+ * Guarda entrega y progreso calculado; si el porcentaje cambió, agrega una entrada al historial.
+ * El historial nunca confía en un porcentaje del cliente: recibe el cálculo del dominio.
+ *
+ * @param {import("pg").PoolClient} client - Cliente transaccional.
+ * @param {{estimatedDeliveryDate: string|null, previousProgress: number, progress: number,
+ *   projectId: number, updatedBy: number}} params - Valores definitivos.
+ * @returns {Promise<void>}
+ */
+export async function updateTrackingSummary(client, {
+  estimatedDeliveryDate, previousProgress, progress, projectId, updatedBy,
+}) {
   await client.query(
     `update public.projects set end_date = $2, progress = $3, updated_at = now() where id = $1`,
     [projectId, estimatedDeliveryDate, progress],
   );
+  if (previousProgress !== progress) {
+    await client.query(
+      `insert into public.project_progress_updates (project_id, updated_by, progress, note)
+       values ($1, $2, $3, 'Progreso recalculado desde las fases del proyecto')`,
+      [projectId, updatedBy, progress],
+    );
+  }
 }
 
 /**

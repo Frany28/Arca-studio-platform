@@ -197,9 +197,16 @@ export function toGeneralPayload(form) {
 export function toTrackingForm(configuration) {
   return {
     estimatedDeliveryDate: configuration?.estimatedDeliveryDate ?? null,
-    milestones: (configuration?.milestones || []).map((milestone) => ({ dueDate: milestone.dueDate, key: `m-${milestone.id}`, title: milestone.title })),
+    milestones: (configuration?.milestones || []).map((milestone) => ({
+      dueDate: milestone.dueDate,
+      id: milestone.id,
+      key: `m-${milestone.id}`,
+      stageId: milestone.stageId ?? null,
+      title: milestone.title,
+    })),
     stages: (configuration?.stages || []).map((stage) => ({
       endDate: stage.endDate,
+      id: stage.id,
       key: `s-${stage.id}`,
       name: stage.name,
       startDate: stage.startDate,
@@ -220,10 +227,20 @@ export function toTrackingPayload(form) {
     estimatedDeliveryDate: form.estimatedDeliveryDate || null,
     milestones: form.milestones
       .filter((milestone) => milestone.title.trim() || milestone.dueDate)
-      .map((milestone) => ({ dueDate: milestone.dueDate, title: milestone.title.trim() })),
+      .map((milestone) => ({
+        ...(Number.isInteger(Number(milestone.id)) && Number(milestone.id) > 0 ? { id: Number(milestone.id) } : {}),
+        dueDate: milestone.dueDate,
+        title: milestone.title.trim(),
+      })),
     stages: form.stages
       .filter((stage) => stage.name.trim() || stage.startDate || stage.endDate)
-      .map((stage) => ({ endDate: stage.endDate || null, name: stage.name.trim(), startDate: stage.startDate || null, status: stage.status })),
+      .map((stage) => ({
+        ...(Number.isInteger(Number(stage.id)) && Number(stage.id) > 0 ? { id: Number(stage.id) } : {}),
+        endDate: stage.endDate || null,
+        name: stage.name.trim(),
+        startDate: stage.startDate || null,
+        status: stage.status,
+      })),
   };
 }
 

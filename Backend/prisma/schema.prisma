@@ -267,11 +267,14 @@ model project_milestones {
   due_date       DateTime        @db.Date
   completed_at   DateTime?       @db.Timestamptz(6)
   status         project_status  @default(pending)
+  sort_order     BigInt          @default(0)
   created_at     DateTime        @default(now()) @db.Timestamptz(6)
   updated_at     DateTime        @default(now()) @db.Timestamptz(6)
   deleted_at     DateTime?       @db.Timestamptz(6)
   projects       projects        @relation(fields: [project_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_milestones_project")
   project_stages project_stages? @relation(fields: [stage_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_milestones_stage")
+
+  @@index([project_id, sort_order, id], map: "idx_project_milestones_active_order", where: raw("(deleted_at IS NULL)"))
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
@@ -285,6 +288,8 @@ model project_progress_updates {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   projects   projects @relation(fields: [project_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_progress_updates_project")
   users      users    @relation(fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_progress_updates_updated_by")
+
+  @@index([project_id, created_at, id], map: "idx_project_progress_updates_project_history")
 }
 
 /// Private notes written by an administrator about a user.
@@ -517,6 +522,8 @@ model project_stages {
   deleted_at         DateTime?            @db.Timestamptz(6)
   project_milestones project_milestones[]
   projects           projects             @relation(fields: [project_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_project_stages_project")
+
+  @@index([project_id, sort_order, id], map: "idx_project_stages_active_order", where: raw("(deleted_at IS NULL)"))
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.

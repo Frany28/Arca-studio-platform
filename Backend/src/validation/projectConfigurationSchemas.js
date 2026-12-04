@@ -61,6 +61,7 @@ export const projectGeneralConfigurationSchema = z.object({
 
 const stageSchema = z.object({
   endDate: isoDate.nullable(),
+  id: positiveId.optional(),
   name: z.string().trim().min(1, "Escribe el nombre de la fase.").max(150),
   startDate: isoDate.nullable(),
   status: z.enum(PROJECT_STAGE_STATUSES),
@@ -80,16 +81,51 @@ function validateTrackingDates(body, context) {
   }
 }
 
+/**
+ * Rechaza identificadores repetidos en un mismo guardado de seguimiento.
+ * La pertenencia al proyecto se comprueba bajo bloqueo en el servicio.
+ *
+ * @param {object} body - Seguimiento estructuralmente válido.
+ * @param {import("zod").RefinementCtx} context - Receptor de errores de Zod.
+ * @returns {void}
+ */
+function validateTrackingIdentities(body, context) {
+  for (const collection of ["stages", "milestones"]) {
+    const seen = new Set();
+    for (const [index, row] of body[collection].entries()) {
+      if (row.id === undefined) continue;
+      if (seen.has(row.id)) {
+        context.addIssue({ code: "custom", message: "El identificador está repetido.", path: [collection, index, "id"] });
+      }
+      seen.add(row.id);
+    }
+  }
+}
+
+/**
+ * Aplica las reglas cruzadas de fechas e identidad al cuerpo completo de Seguimiento.
+ * Mantiene un único refinamiento para que ambos grupos de errores se devuelvan juntos.
+ *
+ * @param {object} body - Seguimiento estructuralmente válido.
+ * @param {import("zod").RefinementCtx} context - Receptor de errores de Zod.
+ * @returns {void}
+ */
+function validateTracking(body, context) {
+  validateTrackingDates(body, context);
+  validateTrackingIdentities(body, context);
+}
+
 export const projectTrackingConfigurationSchema = z.object({
   params: projectParams,
   body: z.object({
     estimatedDeliveryDate: isoDate.nullable(),
     milestones: z.array(z.object({
       dueDate: isoDate,
+      id: positiveId.optional(),
       title: z.string().trim().min(1, "Escribe el hito.").max(150),
     }).strict()).max(PROJECT_CONFIGURATION_LIMITS.maxMilestones),
     stages: z.array(stageSchema).max(PROJECT_CONFIGURATION_LIMITS.maxStages),
-  }).strict().superRefine(validateTrackingDates),
+  }).strict().superRefine(validateTracking),
 });
 
 export const projectWarrantiesConfigurationSchema = z.object({

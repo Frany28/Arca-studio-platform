@@ -541,6 +541,41 @@ test("Nuevo Proyecto: Atrás muestra el aviso y guarda un único borrador antes 
   assert.equal(writes[0].name, "Casa para retomar");
 });
 
+test("Nuevo Proyecto: muestra el loader compartido al abrir Seguimiento y al cargar archivos", async (context) => {
+  const draft = { ...PROJECTS[0], id: 420, name: "Casa en borrador", status: "draft" };
+  const configuration = deferred();
+  const files = deferred();
+  const page = await openPage(context, { theme: "dark", viewport: { width: 375, height: 812 } });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const endpoint = "**/api/admin/projects/420/configuration";
+  await page.route(endpoint, async (route) => route.fulfill({ json: await configuration.promise }));
+  await page.route(`${endpoint}/files`, async (route) => route.fulfill({ json: await files.promise }));
+
+  await page.goto(`${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=tracking`);
+  const draftLoader = page.locator('[data-skeleton-preset="projectConfiguration"]');
+  await draftLoader.locator(".project-tracking-fields").first().waitFor();
+  assert.equal(await draftLoader.locator(".project-configuration-steps > div").count(), 4);
+  assert.equal(await draftLoader.locator(".skeleton-shimmer").first().evaluate((element) => getComputedStyle(element).animationName), "none");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+
+  configuration.resolve({ configuration: { ...draft, editable: true, clientId: draft.client.id } });
+  await page.getByRole("heading", { name: "Fases del Proyecto" }).waitFor();
+  await draftLoader.waitFor({ state: "detached" });
+
+  await page.getByRole("button", { name: "Gestión de archivos", exact: true }).click();
+  const fileLoader = page.locator('[data-skeleton-preset="projectConfigurationFiles"]');
+  await fileLoader.waitFor();
+  const fileSearch = page.getByRole("textbox", { name: "Buscar archivo" });
+  assert.equal(await fileSearch.isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "Nueva carpeta" }).isDisabled(), true);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+
+  files.resolve({ files: [], folders: [] });
+  await page.getByText("No hay archivos en esta vista.").waitFor();
+  await fileLoader.waitFor({ state: "detached" });
+  assert.equal(await fileSearch.isEnabled(), true);
+});
+
 /** Crea una respuesta controlable para observar pending, duplicados y orden de actualización. */
 function deferred() {
   let resolve;

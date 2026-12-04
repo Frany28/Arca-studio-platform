@@ -284,6 +284,103 @@ Orden seguro (cada escritura requiere autorización expresa):
 7. `psql -X -f prisma/checks/20261126120000_project_files_folder_title_unique/postcheck.sql`: todos los `ok_*` verdaderos y la huella de `files` idéntica a la del preflight. Después, reanudar las escrituras.
 
 Reversión (solo si hace falta): `DROP INDEX public.uq_files_project_folder_title;` y retirar su fila de `_prisma_migrations`. La regla sigue aplicándose desde la aplicación.
+## 20261204120000_project_tracking_identity (identidad y orden de Seguimiento; pendiente de aplicar)
+
+Agrega `project_milestones.sort_order BIGINT NOT NULL DEFAULT 0`, rellena todas las filas por proyecto con el orden observable anterior (`due_date`, `id`) y crea los índices `idx_project_stages_active_order`, `idx_project_milestones_active_order` e `idx_project_progress_updates_project_history`. Los `CHECK NOT VALID` de fases se aplican a escrituras cuyo resultado queda activo (`deleted_at IS NULL`). El retiro lógico solo actualiza `deleted_at` y `updated_at` y conserva los datos originales, incluso si la fase tenía fechas invertidas o estado `cancelled` o `archived`. Una reactivación exige datos válidos. El `CHECK` preexistente que excluye el estado `draft` y el `CHECK` nuevo del rango de progreso conservan su alcance.
+
+Orden seguro, siempre sobre un destino confirmado y nunca en producción sin autorización:
+
+1. Ejecutar las pruebas unitarias y `tests/projectTrackingMigration.integration.test.js` contra PostgreSQL local desechable.
+2. Confirmar `pnpm db:migrate:status` y revisar el historial y los checksums. Acordar qué migraciones pendientes entran en la ventana, porque `migrate deploy` aplica todas en orden.
+3. Crear y restaurar un respaldo verificable; medir filas de `project_milestones` y la ventana de bloqueo con volumen representativo.
+4. Pausar escrituras de Seguimiento. Ejecutar `pnpm db:migrate:deploy` y luego `pnpm db:migrate:status`.
+5. Verificar que todas las filas previas conservan `id`, `project_id`, `stage_id`, contenido y `deleted_at`; que `sort_order > 0` tras el backfill; y que los tres índices son válidos. Publicar backend y frontend juntos y reanudar escrituras.
+
+Si la transacción falla, PostgreSQL revierte columna, backfill, restricción e índices juntos; se diagnostica y se reintenta sin reparaciones manuales. Tras una aplicación correcta, la recuperación preferida es volver al backend anterior conservando las estructuras aditivas (es compatible con la columna por su valor predeterminado). Retirar la columna después de uso perdería el orden de hitos y no debe hacerse sin respaldo, ventana autorizada y comprobación de que el backend nuevo ya no está activo. **No se ha aplicado en staging ni producción.**
+
+### Reensayo de compatibilidad del 4 de diciembre de 2026
+
+PostgreSQL nativo 17.10 en un clúster temporal ligado a `127.0.0.1:55447`. Prisma aplicó las 53 migraciones sobre una base vacía y confirmó el esquema al día. El SHA-256 registrado coincide con el archivo corregido, `4f6361ae4852d8d9d78a679eb214a7c47205b32ac73d62cb542212f3ef763203`.
+
+La revisión del historial local y de la referencia principal de GitHub confirmó que el archivo seguía sin registrar. La versión anterior (`1d848e36…27e98`) se ejecutó en el ensayo desechable previo. El `CHECK` de fechas rechazaba con 23514 el retiro lógico porque también evaluaba los valores históricos al actualizar la fila. La restricción de estado tenía el mismo problema. Para verificar un posible despliegue manual fuera de Git, consultar `_prisma_migrations` en la copia restaurada antes de ensayar. Si ya existe una entrada de esta migración, verificar su checksum y el estado del esquema antes de aplicar cambios.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Datos sintéticos creados antes de migrar | Comparación completa de `projects`, `project_stages`, `project_milestones` y `project_progress_updates`. Coinciden todas las columnas previas, incluidas las de un segundo proyecto, un hito retirado y las relaciones. El único cambio de datos es el orden nuevo de los hitos. |
+| Retiro y reactivación | Por SQL y HTTP se retiraron fases con fechas invertidas y con estado `cancelled`. Se conservaron las fechas, estados, IDs y vínculos históricos. PostgreSQL devolvió 23514 al insertar fases activas inválidas o intentar reactivarlas sin corrección. El flujo HTTP exige retirar también el hito vigente si está asociado a la fase que se retira. |
+| Guardar y volver a leer por HTTP | Creación, edición, retiro lógico, IDs estables y `stage_id` conservado. El orden de los hitos se mantuvo incluso al enviarlos en orden inverso al cronológico. |
+| Progreso | La secuencia de guardados dio 0 → 50 → 50 → 0. El historial tiene exactamente 50 y 0 con el administrador correcto. Al volver a pendiente, `completed_at` se limpió. |
+| Rollback | Un trigger diferido en el historial abortó el `COMMIT`. El endpoint respondió 409 y la comparación completa de las cuatro tablas coincidió antes y después. El reintento posterior se guardó. |
+| Pruebas | 38 focalizadas y 26 de integración pasaron, sin fallos ni omisiones. La prueba HTTP siembra los datos inconsistentes antes del CHECK y verifica las 22 carpetas del catálogo en preorden. También pasaron las integraciones de las dos migraciones anteriores del flujo de borradores. |
+| Verificación general | `pnpm verify` se detuvo en dos errores JSDoc existentes en los esquemas de unidades y catálogo de servicios. |
+
+### Ensayo sobre una copia de staging del 4 de diciembre de 2026
+
+Staging (PostgreSQL 17.6) se identificó por la referencia del proyecto Supabase y el checksum de la última migración aplicada. La conexión cliente–pooler verificó el certificado y el hostname. La inspección y `pg_dump` compartieron una instantánea de solo lectura, exportada mediante `pg_export_snapshot()`. El respaldo en formato custom contiene el esquema `public` y tiene SHA-256 `9786e1203e635c9ac070e68de5b175340016b9188cba972c5b60d9832b34d360` (315 853 bytes). El archivo y los informes privados se conservan fuera del repositorio, en `ARCA_PRIVATE_BACKUPS/tracking-staging-rehearsal-20261204-1796393002672/`. El clúster PostgreSQL 17.10 utilizado para la restauración y los ensayos era local y desechable.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Estado de staging observado en la instantánea | La migración de Seguimiento y la columna `project_milestones.sort_order` estaban ausentes. Había 51 migraciones terminadas y un intento antiguo revertido. De las 51, 14 coincidían byte a byte y 37 coincidían al comparar LF y CRLF. Cero diferencias de contenido, migraciones desconocidas o intentos abiertos. |
+| Restauración | Coincidieron el historial, los recuentos de las 46 tablas de `public` (1268 filas) y las huellas completas de las columnas originales de las cuatro tablas de Seguimiento. La copia se restauró sin transferir propietarios ni privilegios del origen. |
+| Datos y diagnóstico | 21 proyectos, 0 fases, 0 hitos y 0 actualizaciones de progreso. Cero fechas invertidas, estados de fase incompatibles o vínculos inválidos en la instantánea. |
+| Migración de Seguimiento aislada | 10,02 ms en total, incluida la consulta de bloqueos antes del `COMMIT`. Backfill de 0 filas en 0,43 ms. Índices de fases, hitos e historial en 1,24 ms, 0,90 ms y 0,93 ms, respectivamente. Los tres índices quedaron válidos. Las huellas y recuentos coincidieron antes y después, excluida la columna nueva en la comparación de hitos. |
+| Bloqueo y reversión | La migración mantuvo `ACCESS EXCLUSIVE` en `project_milestones`, `project_stages` y `project_progress_updates` hasta el `COMMIT`. Una lectura abierta de fases provocó `55P03` tras 3,02 s con `lock_timeout = 3s`. El rollback conservó las huellas y dejó el esquema sin la columna ni los índices nuevos. El ensayo sin la sesión bloqueante pasó. |
+| Compatibilidad histórica | En otra copia se sembraron dos fases inconsistentes antes de migrar y un hito relacionado. El retiro lógico conservó los IDs, fechas, estados y el `stage_id`. PostgreSQL rechazó fases activas nuevas con fechas invertidas o estado `cancelled` mediante `23514`. Pasaron también las 26 integraciones SQL y HTTP en bases de prueba aisladas. |
+| Despliegue con Prisma | La copia tenía dos pendientes. `migrate deploy` aplicó primero `20261202120000_quote_project_requests` y después `20261204120000_project_tracking_identity` en 2,08 s con el arranque de la CLI. `migrate status` confirmó el esquema al día y el checksum de Seguimiento coincidió con el archivo. Los recuentos de datos y las huellas de Seguimiento se conservaron. |
+
+**Conclusión.** Seguimiento está listo técnicamente para una ventana autorizada de staging. Acordar antes si se desplegarán juntas ambas migraciones, porque el ensayo de la secuencia confirma su aplicación pero queda fuera de la validación funcional de Cotizaciones. Volver a comprobar el historial, el volumen de datos y las sesiones abiertas justo antes de la ventana. Durante el despliegue, pausar el tráfico que use las tablas afectadas y verificar los límites efectivos de bloqueo, sentencia y transacción por la conexión que ejecutará la migración. El pooler remoto puede ignorar `options`. Los tiempos del ensayo corresponden a tablas de Seguimiento vacías, en copia local y sin tráfico. No extrapolan a tablas pobladas ni a staging bajo carga.
+
+### Reproducción y consultas de verificación
+
+Desde `Backend`, con un servidor PostgreSQL desechable que escuche solo en loopback y un usuario con permiso `CREATEDB`, ejecutar en PowerShell. El ejemplo supone el puerto y usuario del ensayo. Las suites crean y eliminan sus bases independientes. La base `arca_tracking_prisma` debe existir y estar vacía para reproducir el despliegue desde cero. Con los binarios nativos, usar un directorio temporal nuevo para `initdb -D <directorio> -U arca_tracking_local --auth=trust --encoding=UTF8 --locale=C`, iniciar con `pg_ctl -D <directorio> -l <log> -o "-h 127.0.0.1 -p 55447" -w start` y crear la base con `createdb -h 127.0.0.1 -p 55447 -U arca_tracking_local arca_tracking_prisma`. Al terminar, detener ese clúster con `pg_ctl -D <directorio> -w stop`.
+
+```powershell
+$env:DOTENV_CONFIG_PATH = Join-Path ([System.IO.Path]::GetTempPath()) 'arca-tracking-no-dotenv'
+$env:ARCA_REQUEST_LIFECYCLE_TEST_DATABASE_URL = 'postgresql://arca_tracking_local@127.0.0.1:55447/postgres'
+$env:ARCA_REQUEST_LIFECYCLE_DB_TESTS = '1'
+$env:DATABASE_URL = 'postgresql://arca_tracking_local@127.0.0.1:55447/arca_tracking_prisma'
+$env:DIRECT_URL = $env:DATABASE_URL
+node scripts/prisma.mjs migrate deploy
+node scripts/prisma.mjs migrate status
+node --test --test-reporter=spec tests/projectTrackingMigration.integration.test.js tests/projectRequestLifecycle.integration.test.js tests/projectConfigurationMigration.integration.test.js tests/approvedRequestProjectsToDraftMigration.integration.test.js
+```
+
+Consultas de lectura para el ensayo en una copia restaurada. Los primeros dos resultados identifican datos históricos que las restricciones nuevas conservarían al instalarse. La consulta de orden se ejecuta inmediatamente después de migrar, antes de que el usuario reordene hitos. Las pruebas contienen las consultas parametrizadas que comparan las filas completas y comprueban la reversión.
+
+```sql
+SELECT s.project_id, s.id, p.status AS project_status, s.status, s.start_date, s.end_date
+FROM public.project_stages s JOIN public.projects p ON p.id = s.project_id
+WHERE s.deleted_at IS NULL
+  AND (s.start_date > s.end_date OR s.status NOT IN ('pending', 'in_process', 'finished'))
+ORDER BY s.project_id, s.id;
+
+SELECT project_id, id, progress FROM public.project_progress_updates
+WHERE progress < 0 OR progress > 100 ORDER BY project_id, id;
+
+WITH expected AS (
+  SELECT id, sort_order, row_number() OVER (PARTITION BY project_id ORDER BY due_date, id) AS position
+  FROM public.project_milestones
+)
+SELECT count(*) AS order_mismatches FROM expected WHERE sort_order <> position;
+
+SELECT indexrelid::regclass AS index_name, indisvalid, pg_get_indexdef(indexrelid)
+FROM pg_index
+WHERE indexrelid IN (
+  'public.idx_project_stages_active_order'::regclass,
+  'public.idx_project_milestones_active_order'::regclass,
+  'public.idx_project_progress_updates_project_history'::regclass
+);
+
+SELECT conname, convalidated, pg_get_constraintdef(oid)
+FROM pg_constraint
+WHERE conname IN ('chk_project_stages_dates', 'chk_project_stages_tracking_status',
+                  'chk_project_progress_updates_progress');
+
+SELECT migration_name, checksum, finished_at, rolled_back_at
+FROM public._prisma_migrations
+WHERE migration_name = '20261204120000_project_tracking_identity';
+```
+
 ## Flujo para un cambio nuevo
 
 1. Modificar `prisma/schema.prisma` para cambios que Prisma pueda representar.
