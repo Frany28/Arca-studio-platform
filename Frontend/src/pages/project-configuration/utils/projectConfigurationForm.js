@@ -30,7 +30,7 @@ export function parseProjectArea(value, unitCode = "square_meter") {
   const text = String(value ?? "").trim().replace(",", ".");
   if (!text) return null;
   const unit = PROJECT_AREA_UNITS.find((item) => item.id === unitCode);
-  if (!unit || !/^\\d+(?:\\.\\d{1,8})?$/.test(text)) return Number.NaN;
+  if (!unit || !/^\d+(?:\.\d{1,8})?$/.test(text)) return Number.NaN;
   const squareMeters = Number(text) * unit.factor;
   const rounded = Math.round(squareMeters * 100) / 100;
   if (!Number.isFinite(squareMeters) || Math.abs(squareMeters - rounded) > 1e-7) return Number.NaN;
@@ -44,7 +44,7 @@ export function convertProjectAreaDisplay(value, from, to) {
   const meters = parseProjectArea(text, from);
   const target = PROJECT_AREA_UNITS.find((unit) => unit.id === to);
   if (!Number.isFinite(meters) || !target) return text;
-  return (meters / target.factor).toFixed(8).replace(/\\.?0+$/, "");
+  return (meters / target.factor).toFixed(8).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
 export const STAGE_STATUS_ITEMS = Object.freeze([
