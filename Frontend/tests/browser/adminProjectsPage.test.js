@@ -463,7 +463,7 @@ test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de 
   ]);
 });
 
-test("Seguimiento: el avance manual se valida, guarda y recalcula con las fases planificadas", async (context) => {
+test("Seguimiento: muestra únicamente avance automático según estados y cantidad de fases", async (context) => {
   const endpoint = "/api/admin/projects/420/configuration";
   const trackingUrl = `${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=tracking`;
   const draft = { ...PROJECTS[0], id: 420, name: "Casa en borrador", status: "draft" };
@@ -490,23 +490,21 @@ test("Seguimiento: el avance manual se valida, guarda y recalcula con las fases 
   });
   await page.goto(trackingUrl);
   const overallProgress = page.getByRole("textbox", { name: "Progreso General del proyecto" });
-  const stageProgress = page.getByRole("spinbutton", { name: "Avance (%)" });
   const save = page.getByRole("button", { name: "Guardar y continuar" });
   assert.equal(await overallProgress.inputValue(), "17% de avance");
-  await stageProgress.fill("101");
-  await save.click();
-  assert.equal(await stageProgress.getAttribute("aria-invalid"), "true");
-  assert.equal(writes.length, 0);
-
-  await stageProgress.fill("60");
-  assert.equal(await overallProgress.inputValue(), "20% de avance");
+  assert.equal(await page.getByRole("spinbutton", { name: "Avance (%)" }).count(), 0,
+    "el avance por fase es automático y no debe permitir edición manual");
+  await page.getByRole("button", { name: "Estado de fase 1", exact: true }).click();
+  await page.getByRole("menu", { name: "Estado" }).getByRole("menuitemradio", { name: "Finalizado" }).click();
+  assert.equal(await overallProgress.inputValue(), "33% de avance");
   await save.click();
   await page.waitForURL(/etapa=files$/);
-  assert.equal(writes[0].stages[0].progress, 60);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].stages[0].status, "finished");
   await page.goto(trackingUrl);
-  assert.equal(await stageProgress.inputValue(), "60");
+  assert.equal(await page.getByRole("spinbutton", { name: "Avance (%)" }).count(), 0);
   await page.getByRole("button", { name: "Quitar fase 3" }).click();
-  assert.equal(await overallProgress.inputValue(), "30% de avance");
+  assert.equal(await overallProgress.inputValue(), "50% de avance");
 });
 
 test("Archivos de Nuevo Proyecto: busca por carpeta, sube al destino elegido y conserva el ámbito al cambiar de proyecto", async (context) => {
