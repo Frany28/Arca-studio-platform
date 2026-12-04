@@ -168,12 +168,14 @@ function AdminFilesTree({ actionsDisabled, expanded, onCreateFolder, onSelect, o
     [searching, tree.folderHits, tree.projectHits, tree.projects],
   );
   const error = searching ? tree.search.error : tree.error;
-  const emptyMessage = !tree.loading && !error && !branches.length
-    ? searching ? "Ningún proyecto ni carpeta coincide con la búsqueda." : "Aún no hay proyectos con carpetas."
+  const hasBranches = scoped ? branches.some(({ roots }) => roots.length > 0) : branches.length > 0;
+  const emptyMessage = !tree.loading && !error && !hasBranches
+    ? searching ? (scoped ? "Ninguna carpeta coincide con la búsqueda." : "Ningún proyecto ni carpeta coincide con la búsqueda.")
+      : (scoped ? "Este proyecto aún no tiene carpetas." : "Aún no hay proyectos con carpetas.")
     : "";
 
   let content;
-  if (branches.length) {
+  if (hasBranches) {
     content = <TreeBranches key={tree.search.applied} branches={branches} searchExpanded={searchExpanded} searching={searching} {...{ actionsDisabled, expanded, onSelect, onToggle, selection, scoped }} />;
   } else if (tree.loading) {
     content = <Loader preset="adminFilesTree" count={8} label={searching ? "Buscando proyectos y carpetas" : "Cargando proyectos"} />;

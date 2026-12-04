@@ -61,6 +61,7 @@ export const projectGeneralConfigurationSchema = z.object({
 });
 
 const stageSchema = z.object({
+  clientKey: z.uuid().transform((key) => key.toLowerCase()).optional(),
   endDate: isoDate.nullable(),
   id: positiveId.optional(),
   name: z.string().trim().min(1, "Escribe el nombre de la fase.").max(150),
@@ -70,6 +71,9 @@ const stageSchema = z.object({
 }).strict().refine((stage) => stage.progress == null || stage.status === PROJECT_STATUS.IN_PROCESS, {
   message: "El avance manual solo se puede indicar para fases en proceso.",
   path: ["progress"],
+}).refine((stage) => !stage.id || !stage.clientKey, {
+  message: "Usa la clave de reintento solo para una fase nueva.",
+  path: ["clientKey"],
 });
 
 /**

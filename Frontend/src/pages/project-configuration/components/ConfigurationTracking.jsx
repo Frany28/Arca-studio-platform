@@ -64,9 +64,12 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
       <section className="flex min-w-0 flex-col gap-[16px] rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] p-[16px]" aria-labelledby="project-tracking-stages-title">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-stages-title" className="text-heading-8 text-[var(--color-text-200)]">Fases del Proyecto</h2>
-          <ScheduleAddButton iconSize={20} disabled={!canAddStage} onClick={() => onChange({ stages: [...stages, {
-            key: crypto.randomUUID(), name: "", status: "pending", startDate: null, endDate: null, progress: "",
-          }] })}>Agregar Fase</ScheduleAddButton>
+          <ScheduleAddButton iconSize={20} disabled={!canAddStage} onClick={() => {
+            const clientKey = crypto.randomUUID();
+            onChange({ stages: [...stages, {
+              key: clientKey, clientKey, name: "", status: "pending", startDate: null, endDate: null, progress: "",
+            }] });
+          }}>Agregar Fase</ScheduleAddButton>
         </div>
         {errors.stages || errors["stages.incomplete"] ? (
           <p role="alert" className="text-body-4 text-[var(--color-danger-100)]">

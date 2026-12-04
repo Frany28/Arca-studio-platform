@@ -511,6 +511,7 @@ model project_stages {
   id                 BigInt               @id @default(autoincrement())
   project_id         BigInt
   name               String               @db.VarChar(150)
+  client_key         String?              @db.Uuid
   description        String?              @db.VarChar(255)
   status             project_status       @default(pending)
   progress           Int?                 @db.SmallInt
@@ -527,6 +528,7 @@ model project_stages {
 
   @@index([project_id, sort_order, id], map: "idx_project_stages_active_order", where: raw("(deleted_at IS NULL)"))
   @@unique([project_id, id], map: "uq_project_stages_project_id")
+  @@unique([project_id, client_key], map: "uq_project_stages_client_key", where: raw("(client_key IS NOT NULL)"))
 }
 
 /// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.

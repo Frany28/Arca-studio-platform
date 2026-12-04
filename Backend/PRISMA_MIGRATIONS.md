@@ -397,9 +397,9 @@ FROM public._prisma_migrations
 WHERE migration_name = '20261204120000_project_tracking_identity';
 ```
 
-## 20261204140000_project_stage_folders
+## 20261204140000_project_stage_folders y 20261204141000_project_stage_retry_identity
 
-La migración añade `project_folders.stage_id`, una FK compuesta a la fase del mismo proyecto y un índice único por fase y carpeta madre. El índice de nombres entre hermanas sigue protegiendo el catálogo y las carpetas personalizadas. Las ubicaciones por fase usan su identidad propia, incluso cuando el nombre coincide con una carpeta histórica. El índice de `parent_id` acelera las consultas de descendientes.
+La primera migración añade `project_folders.stage_id`, una FK compuesta a la fase del mismo proyecto y un índice único por fase y carpeta madre. El índice de nombres entre hermanas sigue protegiendo el catálogo y las carpetas personalizadas. Las ubicaciones por fase usan su identidad propia, incluso cuando el nombre coincide con una carpeta histórica. El índice de `parent_id` acelera las consultas de descendientes. La segunda migración añade `project_stages.client_key`, opcional y única dentro del proyecto, para reintentos de fases nuevas antes de que se conozca su ID.
 
 La transacción completa las categorías necesarias de los proyectos que ya tienen fases, inserta cuatro carpetas por fase vigente sin adoptar carpetas por su nombre y conserva las filas y los vínculos anteriores. Si un nombre personalizado coincide con una categoría del catálogo que falta, se guarda la nueva clave con un nombre físico libre, y la presentación toma el nombre del catálogo. Los cambios del proyecto a partir de la migración se sincronizan en la transacción de Seguimiento.
 

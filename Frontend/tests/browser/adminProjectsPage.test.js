@@ -537,6 +537,12 @@ test("Archivos de Nuevo Proyecto: busca por carpeta, sube al destino elegido y c
       if (path === `${endpoint(other.id)}/files`) return { folders: [{ id: 61, parentId: null, name: "Documentos del otro" }], files: [] };
     },
     onMutation: ({ pathname, query, body }) => {
+      if (pathname === `${endpoint(current.id)}/folders`) {
+        assert.deepEqual(body, { name: "Capturas", parentId: 12 });
+        const folder = { id: 14, parentId: body.parentId, name: body.name };
+        folders.push(folder);
+        return { status: 201, json: { folder } };
+      }
       writes.push({ pathname, folderId: query.get("folderId") });
       assert.equal(pathname, `${endpoint(current.id)}/files`);
       assert.equal(query.get("folderId"), "12");
@@ -586,6 +592,15 @@ test("Archivos de Nuevo Proyecto: busca por carpeta, sube al destino elegido y c
   await upload.getByRole("button", { name: "Confirmar", exact: true }).click();
   await section.getByRole("link", { name: /Abrir detalle.pdf/ }).waitFor();
   assert.equal(writes.length, 1);
+  await upload.waitFor({ state: "detached" });
+  await section.getByRole("button", { name: "Nueva carpeta", exact: true }).click();
+  const folderDialog = page.getByRole("dialog", { name: "Nueva carpeta" });
+  await folderDialog.getByRole("textbox", { name: /^Nombre de la carpeta/ }).fill("Capturas");
+  await folderDialog.getByRole("button", { name: "Crear", exact: true }).click();
+  await folderDialog.waitFor({ state: "detached" });
+  const createdFolder = section.getByRole("button", { name: "Capturas", exact: true });
+  await createdFolder.waitFor();
+  assert.equal(await createdFolder.getAttribute("aria-current"), "true");
 
   await go(other.id);
   await section.getByRole("button", { name: "Documentos del otro", exact: true }).waitFor();

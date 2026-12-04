@@ -246,6 +246,7 @@ export function toTrackingPayload(form) {
         || (stage.status === PROJECT_STATUS.IN_PROCESS && parseStageProgress(stage.progress) !== null))
       .map((stage) => ({
         ...(Number.isInteger(Number(stage.id)) && Number(stage.id) > 0 ? { id: Number(stage.id) } : {}),
+        ...(!stage.id && stage.clientKey ? { clientKey: stage.clientKey } : {}),
         endDate: stage.endDate || null,
         name: stage.name.trim(),
         ...(stage.status === PROJECT_STATUS.IN_PROCESS ? { progress: parseStageProgress(stage.progress) } : {}),

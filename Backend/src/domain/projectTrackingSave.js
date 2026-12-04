@@ -69,10 +69,11 @@ function findDuplicateNewRowIndex(rows, fingerprint) {
 
 /**
  * Planifica un guardado estable de fases e hitos y protege la relación opcional hito → fase.
- * Un hito vigente no puede conservarse si su fase identificada se retira en la misma operación.
+ * Las claves de reintento resuelven fases nuevas ya guardadas sin usar su nombre.
+ * Un hito vigente no puede conservarse si su fase se retira en la misma operación.
  *
  * @param {object} input - Estado vigente y cuerpo validado.
- * @param {Array<{id: number}>} input.existingStages - Fases activas bloqueadas.
+ * @param {Array<{id: number, clientKey?: string|null}>} input.existingStages - Fases activas bloqueadas.
  * @param {Array<{id: number, stageId: number|null}>} input.existingMilestones - Hitos activos bloqueados.
  * @param {object[]} input.stages - Fases enviadas.
  * @param {object[]} input.milestones - Hitos enviados.
@@ -80,7 +81,11 @@ function findDuplicateNewRowIndex(rows, fingerprint) {
  *   | {outcome: "invalid", collection: string, field: string, index: number, reason: string}} Plan o error.
  */
 export function planTrackingSave({ existingMilestones, existingStages, milestones, stages }) {
-  const duplicateStage = findDuplicateNewRowIndex(stages, (stage) => [
+  const idsByClientKey = new Map(existingStages.filter((stage) => stage.clientKey).map((stage) => [stage.clientKey, stage.id]));
+  const resolvedStages = stages.map((stage) => stage.clientKey && idsByClientKey.has(stage.clientKey)
+    ? { ...stage, id: idsByClientKey.get(stage.clientKey) }
+    : stage);
+  const duplicateStage = findDuplicateNewRowIndex(resolvedStages, (stage) => [
     stage.name?.trim().toLowerCase(), stage.status, stage.startDate, stage.endDate,
   ].join("\u0000"));
   if (duplicateStage >= 0) {
@@ -92,7 +97,7 @@ export function planTrackingSave({ existingMilestones, existingStages, milestone
   if (duplicateMilestone >= 0) {
     return { collection: "milestones", field: "title", index: duplicateMilestone, outcome: "invalid", reason: "DUPLICATE_ROW" };
   }
-  const stagePlan = planStableCollection({ existing: existingStages, kind: "stage", submitted: stages });
+  const stagePlan = planStableCollection({ existing: existingStages, kind: "stage", submitted: resolvedStages });
   if (stagePlan.outcome === "invalid") {
     return { collection: "stages", field: "id", index: stagePlan.index, outcome: "invalid", reason: stagePlan.reason };
   }

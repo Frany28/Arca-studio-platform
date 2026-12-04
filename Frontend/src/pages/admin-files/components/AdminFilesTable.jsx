@@ -201,7 +201,8 @@ function AdminFilesTable({ actionsDisabled, bodyFallback, configuration, downloa
   return (
     <div className={`w-full min-w-0 overflow-hidden rounded-[var(--radius-3)] bg-[var(--color-neutral-100)] ${rejected ? rejectedFrame : "border border-[var(--color-neutral-200)]"}`} data-admin-files-table data-configuration-file-table={configuration ? "" : undefined}>
       <HorizontalScrollViewport scrollBarLabel="Desplazar tabla de archivos horizontalmente"
-        keyboardRegionLabel={configuration ? "Archivos de la carpeta" : undefined}>
+        keyboardRegionLabel={configuration ? "Archivos de la carpeta" : undefined}
+        beforeScrollBar={configuration ? bodyFallback : undefined}>
         <table className="w-full table-fixed border-collapse text-left" style={{ minWidth: getAdminFilesTableMinWidth(options) }}>
           <caption className="sr-only">Archivos</caption>
           <colgroup>
@@ -267,7 +268,7 @@ function AdminFilesTable({ actionsDisabled, bodyFallback, configuration, downloa
           </tbody>
         </table>
       </HorizontalScrollViewport>
-      {bodyFallback}
+      {configuration ? null : bodyFallback}
     </div>
   );
 }

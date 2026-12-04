@@ -215,7 +215,7 @@ export async function replaceConfigurationAssignees(client, { assignedBy, assign
  */
 export async function lockActiveTrackingRows(client, projectId) {
   const stages = await client.query(
-    `select id, progress from public.project_stages
+    `select id, progress, client_key from public.project_stages
      where project_id = $1 and deleted_at is null order by sort_order, id for update`,
     [projectId],
   );
@@ -226,7 +226,7 @@ export async function lockActiveTrackingRows(client, projectId) {
   );
   return {
     milestones: milestones.rows.map((row) => ({ id: Number(row.id), stageId: toNumberOrNull(row.stage_id) })),
-    stages: stages.rows.map((row) => ({ id: Number(row.id), progress: row.progress })),
+    stages: stages.rows.map((row) => ({ id: Number(row.id), progress: row.progress, clientKey: row.client_key })),
   };
 }
 
@@ -251,8 +251,8 @@ export async function updateTrackingStage(client, { projectId, stage }) {
 }
 
 /**
- * Inserta una fase nueva con el orden enviado, el estado validado y su avance manual opcional.
- * Asigna la fecha de finalización cuando se crea con estado finalizado.
+ * Inserta una fase nueva y su clave opcional de reintento cuando todavía no tenía ID.
+ * Conserva el orden y fija la fecha de finalización si se crea como finalizada.
  *
  * @param {import("pg").PoolClient} client - Cliente transaccional.
  * @param {{projectId: number, stage: object}} params - Proyecto y fase nueva.
@@ -260,9 +260,9 @@ export async function updateTrackingStage(client, { projectId, stage }) {
  */
 export async function insertTrackingStage(client, { projectId, stage }) {
   await client.query(
-    `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, progress, completed_at)
-     values ($1, $2, $3::public.project_status, $4, $5, $6, $7, case when $3 = 'finished' then now() else null end)`,
-    [projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate, stage.progress ?? null],
+    `insert into public.project_stages (project_id, name, status, sort_order, start_date, end_date, progress, client_key, completed_at)
+     values ($1, $2, $3::public.project_status, $4, $5, $6, $7, $8, case when $3 = 'finished' then now() else null end)`,
+    [projectId, stage.name, stage.status, stage.sortOrder, stage.startDate, stage.endDate, stage.progress ?? null, stage.clientKey ?? null],
   );
 }
 
@@ -440,7 +440,7 @@ export async function listProjectFolders(projectId, executor = { query }) {
   const result = await executor.query(
     `
       select folder.id, folder.parent_id, folder.name, folder.system_key, folder.stage_id,
-        stage.sort_order as stage_order,
+        stage.sort_order as stage_order, nullif(btrim(stage.name), '') as stage_name,
         (select count(*) from public.files file where file.folder_id = folder.id and file.project_id = folder.project_id
           and file.deleted_at is null and file.status <> 'deleted') as file_count
       from public.project_folders folder
@@ -455,7 +455,7 @@ export async function listProjectFolders(projectId, executor = { query }) {
   return orderFolderTree(result.rows.map((row) => ({
     fileCount: Number(row.file_count),
     id: Number(row.id),
-    name: resolveFolderDisplayName({ name: row.name, systemKey: row.system_key ?? null }),
+    name: row.stage_name ?? resolveFolderDisplayName({ name: row.name, systemKey: row.system_key ?? null }),
     parentId: toNumberOrNull(row.parent_id),
     stageId: toNumberOrNull(row.stage_id),
     stageOrder: toNumberOrNull(row.stage_order),

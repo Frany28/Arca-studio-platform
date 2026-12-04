@@ -52,6 +52,7 @@ export default function ConfigurationFiles({ projectId, projectName, disabled })
   async function addFolder(name) {
     try {
       const { folder } = await api.projectConfiguration.createFolder({ projectId, parentId: dialog.parent?.id ?? null, name });
+      setData((current) => current && { ...current, folders: [...current.folders, folder] });
       setExpanded((current) => new Set([...current, `f:${dialog.parent?.id}`]));
       setFolderSearch("");
       setFolderId(folder.id);

@@ -650,6 +650,16 @@ async function configuredDraft() {
   return { headers, path: `/admin/projects/${projectId}/configuration`, projectId };
 }
 
+test("Migración de carpetas por fase: completa categorías ausentes y conserva la carpeta histórica homónima", { skip }, async () => {
+  const headers = await authAs(seed.admin);
+  const historical = await api(`/admin/projects/${legacyDraftId}/configuration/files`, { headers });
+  assert.equal(historical.status, 200);
+  const folders = historical.body.folders;
+  assert.equal(folders.filter((folder) => folder.stageId !== null).length, 8);
+  assert.ok(folders.some((folder) => folder.name === "Documentos" && !folder.systemKey && folder.stageId === null));
+  assert.ok(folders.some((folder) => folder.name === "Documentos" && folder.systemKey === "documents"));
+});
+
 test("Fase 1.1: seguimiento rechaza fechas inválidas sin modificar datos y finalizar revalida borradores anteriores", { skip }, async () => {
   const { headers, path, projectId } = await configuredDraft();
   const initial = (await api(path, { headers })).body.configuration;
@@ -865,10 +875,6 @@ test("Archivos por fase: persisten y preservan identidad, categorías, versiones
       on conflict do nothing
     `);
     const { headers, path, projectId } = await configuredDraft();
-    const historical = await api(`/admin/projects/${legacyDraftId}/configuration/files`, { headers });
-    assert.equal(historical.status, 200);
-    assert.equal(historical.body.folders.filter((folder) => folder.stageId !== null).length, 8, "la migración recupera fases previas al catálogo");
-    assert.ok(historical.body.folders.some((folder) => folder.name === "Documentos" && !folder.systemKey && folder.stageId === null));
     const other = await configuredDraft();
     const owner = await authAs(seed.owner);
     const stranger = await authAs(seed.stranger);
@@ -879,9 +885,12 @@ test("Archivos por fase: persisten y preservan identidad, categorías, versiones
     const phase = (name, startDate = "2026-12-01") => ({
       name, startDate, endDate: "2026-12-31", status: "pending",
     });
-    const firstSave = await save([phase("Propuesta inicial")]);
+    const newPhase = { ...phase("Propuesta inicial"), clientKey: randomUUID() };
+    const [firstSave, firstRetry] = await Promise.all([save([newPhase]), save([newPhase])]);
     assert.equal(firstSave.status, 200, JSON.stringify(firstSave.body));
     const design = firstSave.body.configuration.stages[0];
+    assert.equal(firstRetry.status, 200, JSON.stringify(firstRetry.body));
+    assert.equal(firstRetry.body.configuration.stages[0].id, design.id, "dos altas con la misma clave resuelven la misma fase");
     const original = (await readFiles()).body.folders.filter((folder) => folder.stageId === design.id);
     assert.equal(original.length, 4);
     const expanded = await save([design, phase("Ejecución"), phase("Inspección"), phase("Ejecución", "2026-12-02"), phase("Entrega final")]);
