@@ -10,13 +10,13 @@ const AUTHENTICATED_PAGE_FILES = [
   "src/pages/examples/EmptyProjectsExample.jsx",
   "src/pages/examples/EmptyProjectRendersExample.jsx",
   "src/layouts/InternalDashboardLayout.jsx",
-  "src/pages/architect-dashboard/NewArchitectProjectPage.jsx",
   "src/pages/projects/ProjectDetailsPage.jsx",
   "src/pages/settings/SettingsPage.jsx",
 ];
 
 // Vistas internas que obtienen riel, drawer móvil y navbar exclusivamente del layout compartido.
 const INTERNAL_LAYOUT_PAGE_FILES = [
+  "src/pages/architect-dashboard/NewArchitectProjectPage.jsx",
   "src/pages/admin-dashboard/AdminDashboard.jsx",
   "src/pages/architect-dashboard/ArchitectDashboard.jsx",
   "src/pages/admin-users/AdminUsersPage.jsx",

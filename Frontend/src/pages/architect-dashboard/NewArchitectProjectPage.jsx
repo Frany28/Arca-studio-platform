@@ -1,140 +1,43 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-
+import { useParams, Link } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext.jsx";
 import { getUserDisplay } from "../../auth/userDisplay.js";
-import { useImageCommentNotifications } from "../../components/ui/Gallery/useImageComments.js";
-import NavigationBar from "../../components/EnvironmentNavigationBar.jsx";
 import NotificationsDrawer from "../../components/EnvironmentNotificationsDrawer.jsx";
-import ResponsiveSideNavigation from "../../components/ui/SideNavigation/ResponsiveSideNavigation.jsx";
-import useMobileNavigationDrawer from "../../components/ui/SideNavigation/hooks/useMobileNavigationDrawer.js";
-import {
-  ARCHITECT_DRAWER_RECENT_ACTIVITY,
-  ARCHITECT_NAVIGATION_ITEMS,
-} from "./architectDashboardData.js";
-import ArchitectProjectInformationForm from "./components/ArchitectProjectInformationForm.jsx";
-import ProjectCreationTabs from "./components/ProjectCreationTabs.jsx";
+import { useDashboardNavigation } from "../../hooks/useDashboardNavigation.js";
+import InternalDashboardLayout from "../../layouts/InternalDashboardLayout.jsx";
+import useProjectConfiguration from "../project-configuration/hooks/useProjectConfiguration.js";
+import ProjectConfigurationEditor from "../project-configuration/components/ProjectConfigurationEditor.jsx";
 import "./NewArchitectProjectPage.css";
-import useResponsiveSidebarExpansion from "../../hooks/useResponsiveSidebarExpansion.js";
 
-function NewArchitectProjectPage() {
-  const navigate = useNavigate();
-  const { logout, user } = useAuth();
+const NO_PROJECT_ROWS = [];
+
+/** Abre el editor administrativo, con el shell compartido y acceso directo a un borrador persistido. */
+export default function NewArchitectProjectPage() {
+  const { user } = useAuth();
   const currentUser = getUserDisplay(user);
-  const mobileNavigation = useMobileNavigationDrawer();
-  const [isSidebarExpanded, setIsSidebarExpanded] = useResponsiveSidebarExpansion();
-  const [isNotificationsDrawerOpen, setIsNotificationsDrawerOpen] =
-    useState(false);
-  const imageCommentNotifications = useImageCommentNotifications({
-    projectIds: ["quinta-bella-vista"],
-  });
-
-  const handleSideNavigationSelect = (item) => {
-    if (item?.to) {
-      navigate(item.to);
-      return;
-    }
-
-    if (item?.id === "dashboard") {
-      navigate("/dashboard-arquitecto");
-      return;
-    }
-
-    if (item?.id === "project-1" || item?.id === "project-2") {
-      navigate("/proyectos/quinta-bella-vista");
-      return;
-    }
-
-    if (item?.id === "more-projects") {
-      navigate("/proyectos");
-      return;
-    }
-
-    if (item?.id === "settings") {
-      navigate("/configuraciones");
-    }
-  };
-
-  const handleActivitySelect = (activity) => {
-    if (!activity?.to) {
-      return;
-    }
-
-    setIsNotificationsDrawerOpen(false);
-    navigate(activity.to);
-  };
-
-  const openImageComment = (comment) => {
-    const params = new URLSearchParams({ tab: "renders" });
-
-    if (comment?.imageId) {
-      params.set("imageId", comment.imageId);
-    }
-
-    if (comment?.id) {
-      params.set("commentId", comment.id);
-    }
-
-    setIsNotificationsDrawerOpen(false);
-    navigate(`/proyectos/quinta-bella-vista?${params.toString()}`);
-  };
-
+  const navigation = useDashboardNavigation({ projectRows: NO_PROJECT_ROWS, roleCode: currentUser.roleCode });
+  const { projectId: routeId } = useParams();
+  const projectId = routeId ? Number(routeId) : null;
+  const canCreate = currentUser.roleCode === "admin";
+  const invalidId = Boolean(routeId) && (!Number.isSafeInteger(projectId) || projectId < 1);
+  const workflow = useProjectConfiguration(canCreate && !invalidId ? projectId : null);
+  const error = invalidId ? "No existe ese proyecto." : workflow.error?.message;
+  const readOnly = workflow.configuration && !workflow.configuration.editable;
   return (
-    <main className="min-h-screen bg-[var(--color-neutral-bg)] transition-colors duration-200">
-      <div className="flex min-h-screen w-full items-stretch">
-        <ResponsiveSideNavigation
-          mobileOpen={mobileNavigation.isOpen}
-          onMobileClose={mobileNavigation.close}
-          activeItemId="dashboard"
-          expanded={isSidebarExpanded}
-          items={ARCHITECT_NAVIGATION_ITEMS}
-          newOpportunityLabel="Nuevo proyecto"
-          userName={currentUser.name}
-          userEmail={currentUser.email}
-          userAvatarSrc={currentUser.profilePhotoUrl}
-          onExpandedChange={setIsSidebarExpanded}
-          onItemSelect={handleSideNavigationSelect}
-          onNewOpportunityClick={() =>
-            navigate("/dashboard-arquitecto/nuevo-proyecto")
-          }
-          onLogoutClick={() => {
-            logout();
-            navigate("/");
-          }}
-          className="min-h-screen shrink-0 self-stretch"
-        />
-
-        <div className="relative flex min-h-screen min-w-0 flex-1 flex-col self-stretch overflow-y-auto transition-[width] duration-300 ease-out">
-          <NavigationBar
-            onMenuClick={mobileNavigation.open}
-            mobileMenuExpanded={mobileNavigation.isOpen}
-            utilityActionActive={isNotificationsDrawerOpen}
-            onUtilityActionClick={() =>
-              setIsNotificationsDrawerOpen((current) => !current)
-            }
-          />
-
-          <div className="project-creation-layout mx-auto flex w-full max-w-[1200px] flex-1 flex-col items-start px-[48px] pt-[48px] max-[767px]:px-[16px] max-[767px]:pt-[16px] max-[767px]:pb-[24px]">
-            <section className="flex w-full min-w-0 items-start justify-between self-stretch">
-              <ProjectCreationTabs activeItemId="general" />
-              <ArchitectProjectInformationForm />
-            </section>
+    <InternalDashboardLayout currentUser={currentUser} navigation={navigation} activeItemId="projects" showGreeting={false}
+      onNotificationsToggle={() => navigation.setIsNotificationsDrawerOpen((open) => !open)}>
+      <section className="project-creation-layout mx-auto w-full max-w-[1200px] px-[16px] pb-[24px] sm:px-[24px] lg:px-[48px]">
+        {!canCreate || error || readOnly ? (
+          <div className="flex flex-col items-start gap-[16px]">
+            <h1 className="text-heading-3">Nuevo Proyecto</h1>
+            <p role="status">{!canCreate ? "Solo los administradores pueden crear y configurar proyectos." : error || "Este proyecto ya salió de borrador."}</p>
+            <Link className="underline" to={canCreate ? "/gestion-proyectos" : "/dashboard-arquitecto"}>Volver</Link>
           </div>
-
-          <NotificationsDrawer
-            open={isNotificationsDrawerOpen}
-            onClose={() => setIsNotificationsDrawerOpen(false)}
-            comments={imageCommentNotifications}
-            commentsError=""
-            commentsLoading={false}
-            recentActivity={ARCHITECT_DRAWER_RECENT_ACTIVITY}
-            onActivitySelect={handleActivitySelect}
-            onCommentSelect={openImageComment}
-          />
-        </div>
-      </div>
-    </main>
+        ) : workflow.loading ? <p role="status">Cargando borrador…</p> : (
+          <ProjectConfigurationEditor key={projectId ?? "new"} projectId={projectId} workflow={workflow} />
+        )}
+      </section>
+      <NotificationsDrawer open={navigation.isNotificationsDrawerOpen}
+        onClose={() => navigation.setIsNotificationsDrawerOpen(false)} />
+    </InternalDashboardLayout>
   );
 }
-
-export default NewArchitectProjectPage;

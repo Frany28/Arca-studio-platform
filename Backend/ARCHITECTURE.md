@@ -1065,6 +1065,14 @@ Migraciones `20261102120000_project_draft_status` (valor del enum, sola porque n
 
 Migración `20261113120000_project_draft_configuration` (aditiva: textos de configuración, primer contacto, `project_folders`, `files.folder_id` y `project_warranties`; retira `chk_projects_draft_without_end_date` porque un borrador configurado planifica su entrega). Capas: `domain/projectConfiguration.js` (mapeo, requisitos, progreso) → `repositories/projectConfigurationRepository.js` → `services/projectConfigurationService.js` → `controllers/projectConfigurationController.js`, rutas en `routes/admin.js` (sesión + rol admin) y esquemas en `validation/projectConfigurationSchemas.js`.
 
+- **Alta manual**. `POST /admin/projects/drafts` acepta cliente existente, nombre y un objeto
+  opcional `general` con los datos de la primera etapa. El mismo commit registra el borrador,
+  la auditoría, las carpetas predeterminadas, la información general y los responsables elegibles.
+  El alta mínima anterior conserva su respuesta. Un cliente retirado o una asignación inválida
+  revierte toda el alta. La restricción de nombre activo por cliente evita duplicados simultáneos.
+  El flujo admite proyectos independientes de solicitudes y cotizaciones. Las etapas posteriores
+  usan el ID de ese mismo borrador y las rutas de configuración existentes.
+
 - **Aprobar** (`decideProjectRequest`, misma transacción con `FOR UPDATE` de la solicitud, lo que la hace idempotente: un reintento recibe 409): crea el proyecto en `draft` con `mapRequestToDraftProject` (nombre, cliente, tipo, descripción, ubicación con dirección, coordenadas y lugar, planos). **No** copia como definitivos el rango de inversión (no es presupuesto), el tamaño aproximado (no es un área), el plazo esperado (no confirma `start_date`) ni los responsables que revisaron la solicitud (no son responsables operativos): se devuelven como referencia (`request.suggestedAssigneeIds`, `investmentRange`, `projectSize`, `expectedStartTime`). Los adjuntos pasan al proyecto como antes. La notificación al cliente no enlaza el proyecto.
 - **Visibilidad**: el draft sigue invisible para clientes y arquitectos (`nonDraftProjectCondition`). El cliente consulta su solicitud: `convertedProjectAvailable` indica si el proyecto ya salió de draft y `firstContactAt` si se registró el primer contacto. Mientras sea draft, su miniatura usa los adjuntos por la ruta de la solicitud.
 - **Configurar** (solo admin, solo draft; otro estado → 409 `PROJECT_NOT_DRAFT`): cada guardado bloquea el proyecto `FOR UPDATE` y no cambia su estado. Secciones: general (datos, responsables con la regla de elegibilidad de la asignación del dashboard, zonificación, procedimientos, condiciones, equipo), seguimiento (fases e hitos sustituidos con `deleted_at`, entrega estimada en `end_date`, progreso = % de fases finalizadas) y garantías (opcionales; inicio ≤ servicio ≤ fin). El cliente del proyecto no se edita.

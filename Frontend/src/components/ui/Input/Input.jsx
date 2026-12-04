@@ -142,6 +142,7 @@ function Input({
   onPhoneCountryChange,
   onClickRightIcon,
   inputRef,
+  inputHtmlType,
   inputClassName,
   "aria-describedby": ariaDescribedBy,
   "aria-invalid": ariaInvalid,
@@ -399,7 +400,7 @@ function Input({
             <input
               ref={resolvedInputRef}
               id={inputId}
-              type={inputType}
+              type={inputHtmlType ?? inputType}
               required={required}
               disabled={isDisabled}
               value={fieldValue}
@@ -496,7 +497,7 @@ function Input({
             <input
               ref={resolvedInputRef}
               id={inputId}
-              type={inputType}
+              type={inputHtmlType ?? inputType}
               required={required}
               disabled={isDisabled}
               value={fieldValue}

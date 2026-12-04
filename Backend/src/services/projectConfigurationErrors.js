@@ -27,6 +27,9 @@ export function translateProjectConfigurationError(error) {
     case "22008":
       return new ValidationError("Las fechas deben existir en el calendario y usar el formato AAAA-MM-DD.");
     case "23505":
+      if (error.constraint === "uq_projects_client_active_name") {
+        return new ConflictError("PROJECT_NAME_ALREADY_EXISTS", "Ya existe un proyecto con ese nombre para el cliente.", error);
+      }
       if (error.constraint === "uq_project_folders_sibling_name") {
         return new ValidationError(undefined, { "body.name": "Ya existe una carpeta con ese nombre en esta ubicación." });
       }

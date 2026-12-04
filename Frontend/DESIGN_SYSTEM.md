@@ -515,14 +515,29 @@ a una intervención independiente de la validación del contrato del riel.
   un panel de menos de 644 px las filas se apilan y los campos ocupan el ancho disponible;
   avatar y selector de tema bajan bajo su texto, y los interruptores de Preferencias se
   quedan en la fila con la descripción (b3) ajustada en varias líneas, como Figma móvil.
-- Nuevo proyecto conserva menú de 152 px y gap de 48 px cuando caben junto con un
-  campo de 320 px (contenedor de al menos 520 px); con menos espacio se apila. Mantiene
-  el formulario de hasta 656 px de escritorio. El grid de áreas limita su mínimo de
-  280 px al 100 % del ancho disponible; los inputs y textareas pueden encogerse sin
-  imponer mínimos al formulario. En móvil reutiliza los 16 px de padding del entorno.
+- Nuevo Proyecto usa Figma `3727:618980` (general), `3727:619723` (seguimiento),
+  `3727:619726` (archivos), `3727:619728` (garantías) y `3727:620637` (general móvil).
+  Sustituye el menú vertical del prototipo por `ProgressStepBase` en cuatro etapas visibles,
+  con cabecera «Modo Edición» y acciones en el pie. Los campos generales ocupan hasta tres
+  columnas de 320 px y los textos técnicos dos columnas de ancho flexible. El formulario reduce
+  a dos columnas con 560 px de espacio real y apila en espacios menores, con 16 px de margen móvil.
+- Información general usa `Input`, el selector de cliente existente de cotizaciones en modo de
+  selección explícita, `AssigneeMultiSelect`, `TextArea` y el buscador de direcciones existente.
+  Las áreas se expresan en m². Las coordenadas se muestran como latitud y longitud decimales
+  editables. Cambiar la dirección borra el par anterior y sus metadatos del proveedor.
+- El alta requiere cliente y nombre normalizado de 3 a 150 caracteres. Para guardar un borrador
+  se admiten campos generales vacíos y cero responsables. Si se informan las áreas, deben ser
+  positivas con hasta ocho dígitos enteros y dos decimales. Las coordenadas se informan juntas,
+  dentro de ±90/±180 y con hasta siete decimales. Finalizar exige tipo, áreas, ubicación, zonificación,
+  responsable y fases completas según `missingRequirements`; coordenadas y garantías son opcionales.
+- Guardar y continuar crea el borrador y sus datos generales en un solo POST y navega a una ruta
+  con el ID y la etapa. Las demás escrituras operan sobre ese ID. Desde Gestión de proyectos se
+  puede reabrir cualquier borrador con su lápiz. Cambiar de etapa conserva ediciones locales.
+  Cancelar confirma si hay cambios pendientes. La vista previa local usa `ProjectOverviewHeader`
+  y `ProjectInfoPanel`; las secciones que requieren documentos guardados se consultan en el detalle.
+  Finalizar guarda las garantías editadas y usa la finalización administrativa para pasar a «En espera».
 - Los estilos quedan junto a cada página y las clases compartidas de Configuración
-  se mantienen en `settingsLayoutClassNames.js`. No se cambia la lógica de los
-  componentes UI, validaciones, HTTP, estado de pestañas ni animaciones. No se recorta
+  se mantienen en `settingsLayoutClassNames.js`. No se recorta
   el contenido con `overflow-x: hidden` ni se usan overrides `!important` para corregirlo.
 - `tests/browser/formResponsiveLayout.test.js` verifica ambos temas, los ocho anchos
   aprobados, estados del riel, controles dentro del panel, dropdowns abiertos, borradores,

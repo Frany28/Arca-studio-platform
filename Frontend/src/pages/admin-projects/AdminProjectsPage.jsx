@@ -98,10 +98,10 @@ export default function AdminProjectsPage() {
         onProjectAssigneesChange={(row, assignees) => (isProjectRequestRow(row) ? updateRequestAssignees(row, assignees) : updateProjectAssignees(row, assignees))}
         getProjectActions={(row) => (isProjectRequestRow(row) ? [] : getProjectRowActions(row))} onProjectAction={rowActions.handleRowAction}
         onOpenProject={(row) => navigate(isProjectRequestRow(row) ? getAdminProjectRequestPath(row.requestId) : getProjectPath(row))}
-        // «Editar solicitud» abre el formulario de solicitud en modo edición (mismo formulario que
-        // la creación). Los proyectos aún no tienen edición de datos, así que su lápiz sigue deshabilitado.
-        canEditProject={isProjectRequestRow}
-        onEditProject={(row) => navigate(getAdminProjectRequestEditPath(row.requestId), { state: { from: EDIT_RETURN_TARGET } })}
+        canEditProject={(row) => isProjectRequestRow(row) || row.status === "draft"}
+        onEditProject={(row) => isProjectRequestRow(row)
+          ? navigate(getAdminProjectRequestEditPath(row.requestId), { state: { from: EDIT_RETURN_TARGET } })
+          : navigate(`/dashboard-arquitecto/nuevo-proyecto/${row.id}`)}
         onRetry={() => setRequestKey((key) => key + 1)}
       />
       <ProjectSettingsModal

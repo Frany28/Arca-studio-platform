@@ -16,8 +16,8 @@ function configurationPath(projectId) {
  * contacto de una solicitud aprobada. Sin lógica de presentación.
  */
 export const projectConfigurationApi = {
-  createDraft({ clientId, name }) {
-    return apiRequest("/admin/projects/drafts", { body: JSON.stringify({ clientId, name }), method: "POST" });
+  createDraft({ clientId, name, general }) {
+    return apiRequest("/admin/projects/drafts", { body: JSON.stringify({ clientId, name, general }), method: "POST" });
   },
 
   get({ projectId, signal }) {

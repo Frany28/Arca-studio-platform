@@ -13,16 +13,8 @@ const projectParams = z.object({ projectId: positiveId });
 
 export const projectConfigurationParamsSchema = z.object({ params: projectParams });
 
-export const projectDraftCreateSchema = z.object({
-  body: z.object({
-    clientId: positiveId,
-    name: z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres.").max(150),
-  }).strict(),
-});
-
-export const projectGeneralConfigurationSchema = z.object({
-  params: projectParams,
-  body: z.object({
+const projectName = z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres.").max(150);
+const generalFields = z.object({
     assigneeIds: z.array(positiveId).max(PROJECT_CONFIGURATION_LIMITS.maxAssignees)
       .refine((ids) => new Set(ids).size === ids.length, "No se permiten responsables duplicados."),
     conditions: optionalText,
@@ -34,16 +26,37 @@ export const projectGeneralConfigurationSchema = z.object({
     latitude: z.number().min(-90).max(90).nullable().optional().transform((value) => value ?? null),
     location: z.string().trim().max(255).nullable().optional().transform((value) => value || null),
     longitude: z.number().min(-180).max(180).nullable().optional().transform((value) => value ?? null),
-    name: z.string().trim().min(3, "El nombre debe tener al menos 3 caracteres.").max(150),
     procedures: optionalText,
     projectType: z.enum(["residential", "commercial", "corporate", "advertising_stand"]).nullable().optional()
       .transform((value) => value ?? null),
     providerPlaceId: z.string().trim().max(255).nullable().optional().transform((value) => value || null),
     zoning: optionalText,
-  }).strict().refine((body) => (body.latitude === null) === (body.longitude === null), {
-    message: "Latitud y longitud deben enviarse juntas.",
-    path: ["latitude"],
-  }),
+}).strict();
+
+/**
+ * Comprueba que ambos componentes de la ubicación se informen juntos.
+ * Admite ausencia completa en cualquier guardado de borrador.
+ *
+ * @param {object} body - Información general validada.
+ * @returns {boolean} Si las coordenadas forman un par o ambas son nulas.
+ */
+function hasCoordinatePair(body) {
+  return (body.latitude === null) === (body.longitude === null);
+}
+
+const coordinatePairError = { message: "Latitud y longitud deben enviarse juntas.", path: ["latitude"] };
+
+export const projectDraftCreateSchema = z.object({
+  body: z.object({
+    clientId: positiveId,
+    name: projectName,
+    general: generalFields.refine(hasCoordinatePair, coordinatePairError).optional(),
+  }).strict(),
+});
+
+export const projectGeneralConfigurationSchema = z.object({
+  params: projectParams,
+  body: generalFields.extend({ name: projectName }).refine(hasCoordinatePair, coordinatePairError),
 });
 
 const stageSchema = z.object({

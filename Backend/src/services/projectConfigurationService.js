@@ -149,16 +149,27 @@ async function writeDraftConfiguration(projectId, write) {
  * @throws {ValidationError} Si algún responsable no es un administrador o arquitecto activo.
  */
 export async function saveProjectGeneralConfiguration({ payload, projectId, user }) {
+  return writeDraftConfiguration(projectId, (client) => persistGeneralConfiguration(client, { payload, projectId, user }));
+}
+
+/**
+ * Persiste los datos generales y reemplaza los responsables usando la transacción del llamador.
+ * Si un responsable ya no es elegible, revierte también los datos generales y cualquier alta.
+ *
+ * @param {import("pg").PoolClient} client - Transacción de alta o edición.
+ * @param {{payload: object, projectId: number, user: {id: number}, fieldPrefix?: string}} params - Datos validados y ruta de error.
+ * @returns {Promise<void>}
+ * @throws {ValidationError} Si hay responsables inelegibles.
+ */
+async function persistGeneralConfiguration(client, { payload, projectId, user, fieldPrefix = "body" }) {
   const { assigneeIds, ...general } = payload;
-  return writeDraftConfiguration(projectId, async (client) => {
-    await updateProjectGeneralConfiguration(client, projectId, general);
-    const replaced = await replaceConfigurationAssignees(client, { assignedBy: user.id, assigneeIds, projectId });
-    if (!replaced) {
-      throw new ValidationError("Los datos enviados no son válidos.", {
-        "body.assigneeIds": "Solo se pueden asignar administradores o arquitectos activos.",
-      });
-    }
-  });
+  await updateProjectGeneralConfiguration(client, projectId, general);
+  const replaced = await replaceConfigurationAssignees(client, { assignedBy: user.id, assigneeIds, projectId });
+  if (!replaced) {
+    throw new ValidationError("Los datos enviados no son válidos.", {
+      [`${fieldPrefix}.assigneeIds`]: "Solo se pueden asignar administradores o arquitectos activos.",
+    });
+  }
 }
 
 /**
@@ -233,24 +244,32 @@ export async function finalizeProjectDraftConfiguration({ projectId, user }) {
 }
 
 /**
- * Modo creación de «Nuevo proyecto»: crea un borrador mínimo (cliente y nombre) que se completa
- * con la misma configuración que un borrador aprobado. Reutiliza `createDraftProject` (unicidad de
- * nombre por cliente, slug, auditoría) y comprueba el cliente con FOR SHARE en la transacción.
+ * Crea un borrador manual y guarda, si se envía, toda la información general en la misma transacción.
+ * Reutiliza el alta común (unicidad por cliente, slug, auditoría y carpetas) y bloquea el cliente
+ * con FOR SHARE para comprobar que sigue disponible.
  *
- * @param {{clientId: number, name: string, user: {id: number}}} params - Cliente y nombre validados.
- * @returns {Promise<{projectId: number}>} Proyecto draft creado.
+ * @param {{clientId: number, name: string, general?: object, user: {id: number}}} params - Datos validados.
+ * @returns {Promise<{projectId: number, configuration?: object}>} Borrador creado y, si procede, su configuración.
  * @throws {ValidationError} Si el cliente no existe o no está disponible.
  * @throws {ConflictError} PROJECT_NAME_ALREADY_EXISTS si el nombre ya se usa para ese cliente.
  */
-export async function createManualDraftProject({ clientId, name, user }) {
+export async function createManualDraftProject({ clientId, name, general, user }) {
   try {
     return await withTransaction(async (client) => {
       const owner = await findQuoteClient(clientId, client, true);
       if (!owner?.isAvailable) {
         throw new ValidationError("Los datos enviados no son válidos.", { "body.clientId": "Selecciona un cliente disponible." });
       }
-      const project = await createDraftProject(client, { clientId, name: normalizeProjectName(name), origin: "manual", userId: user.id });
-      return { projectId: project.id };
+      const normalizedName = normalizeProjectName(name);
+      const project = await createDraftProject(client, { clientId, name: normalizedName, origin: "manual", userId: user.id });
+      if (!general) return { projectId: project.id };
+      await persistGeneralConfiguration(client, {
+        fieldPrefix: "body.general",
+        payload: { ...general, name: normalizedName },
+        projectId: project.id,
+        user,
+      });
+      return { projectId: project.id, configuration: toConfiguration(await findProjectConfiguration(project.id, client)) };
     });
   } catch (error) {
     throw translateProjectConfigurationError(error);

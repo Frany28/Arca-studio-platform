@@ -1,3 +1,5 @@
+import { describeProjectNameError, normalizeProjectName } from "../../../../../Backend/src/domain/projectName.js";
+
 // Pasos del formulario «Nuevo Proyecto» (Figma 3727:618978), en el orden del diseño.
 export const CONFIGURATION_STEPS = Object.freeze([
   { id: "general", label: "Información general" },
@@ -20,11 +22,22 @@ export const STAGE_STATUS_ITEMS = Object.freeze([
   { id: "finished", label: "Finalizado", type: "Text" },
 ]);
 
+/** Adapta un error de la API al contrato accesible de los inputs compartidos. */
+export function configurationFieldProps(label, error) {
+  return {
+    label, hintText: error, required: false, showLabelInfo: false, showLeftIcon: false,
+    showRightIcon: false, showHint: Boolean(error), state: error ? "Error" : "Default",
+    className: "w-full max-w-none",
+  };
+}
+
 // Requisito pendiente devuelto por la API → paso que lo resuelve y mensaje visible.
 const REQUIREMENT_STEPS = Object.freeze({
   assigneeIds: "general",
   clientId: "general",
   constructionArea: "general",
+  estimatedDeliveryDate: "tracking",
+  "estimatedDeliveryDate.beforeStart": "tracking",
   generalArea: "general",
   location: "general",
   name: "general",
@@ -52,9 +65,9 @@ export function toGeneralForm(configuration) {
     equipment: text(configuration?.equipment),
     formattedAddress: configuration?.formattedAddress ?? null,
     generalArea: text(configuration?.generalArea),
-    latitude: configuration?.latitude ?? null,
+    coordinates: configuration?.latitude != null && configuration?.longitude != null
+      ? `${configuration.latitude}, ${configuration.longitude}` : "",
     location: text(configuration?.location),
-    longitude: configuration?.longitude ?? null,
     name: text(configuration?.name),
     procedures: text(configuration?.procedures),
     projectType: configuration?.projectType || null,
@@ -72,8 +85,32 @@ export function toGeneralForm(configuration) {
 export function parseArea(value) {
   const normalized = String(value ?? "").trim().replace(",", ".");
   if (!normalized) return null;
-  const number = Number(normalized);
-  return Number.isFinite(number) ? number : Number.NaN;
+  return /^\d+(?:\.\d{1,2})?$/.test(normalized) ? Number(normalized) : Number.NaN;
+}
+
+/** Lee el par decimal en el mismo orden que devuelve la búsqueda de dirección. */
+export function parseCoordinates(value) {
+  if (!value.trim()) return { latitude: null, longitude: null };
+  const parts = value.trim().match(/^(-?\d+(?:\.\d{1,7})?)\s*,\s*(-?\d+(?:\.\d{1,7})?)$/);
+  if (!parts || Math.abs(Number(parts[1])) > 90 || Math.abs(Number(parts[2])) > 180) return null;
+  return { latitude: Number(parts[1]), longitude: Number(parts[2]) };
+}
+
+/** Valida los límites de almacenamiento sin exigir campos reservados para la finalización. */
+export function validateGeneralForm(form) {
+  const errors = {};
+  const nameError = describeProjectNameError(form.name);
+  if (nameError) errors.name = nameError;
+  if (!form.clientId) errors.clientId = "Selecciona un cliente existente.";
+  if (form.assignees.length > 20) errors.assigneeIds = "Selecciona hasta 20 responsables.";
+  for (const key of ["generalArea", "constructionArea"]) {
+    const value = parseArea(form[key]);
+    if (value !== null && !(value > 0 && value <= 99999999.99)) {
+      errors[key] = "Ingresa un área mayor que cero, con hasta ocho enteros y dos decimales.";
+    }
+  }
+  if (!parseCoordinates(form.coordinates)) errors.coordinates = "Escribe latitud y longitud decimales, separadas por una coma (hasta 7 decimales).";
+  return errors;
 }
 
 /**
@@ -92,10 +129,9 @@ export function toGeneralPayload(form) {
     equipment: optional(form.equipment),
     formattedAddress: form.formattedAddress ?? null,
     generalArea: parseArea(form.generalArea),
-    latitude: form.latitude ?? null,
+    ...parseCoordinates(form.coordinates),
     location: optional(form.location),
-    longitude: form.longitude ?? null,
-    name: String(form.name ?? "").trim(),
+    name: normalizeProjectName(form.name),
     procedures: optional(form.procedures),
     projectType: form.projectType || null,
     providerPlaceId: form.providerPlaceId ?? null,
@@ -198,7 +234,7 @@ export function toWarrantiesPayload(warranties) {
 export function describeMissingRequirements(fields) {
   const entries = Object.entries(fields || {});
   const order = CONFIGURATION_STEPS.map((step) => step.id);
-  const steps = entries.map(([code]) => REQUIREMENT_STEPS[code] || "general");
+  const steps = entries.map(([code]) => REQUIREMENT_STEPS[code] || (code.startsWith("stages.") ? "tracking" : "general"));
   const firstStep = steps.sort((a, b) => order.indexOf(a) - order.indexOf(b))[0] || null;
   return { firstStep, messages: entries.map(([, message]) => message) };
 }
@@ -211,5 +247,8 @@ export function describeMissingRequirements(fields) {
  * @returns {Record<string, string>} Errores por campo.
  */
 export function toFieldErrors(fields) {
-  return Object.fromEntries(Object.entries(fields || {}).map(([key, message]) => [key.replace(/^body\./, ""), message]));
+  return Object.fromEntries(Object.entries(fields || {}).map(([key, message]) => {
+    const field = key.replace(/^body\.(?:general\.)?/, "");
+    return [field === "latitude" || field === "longitude" ? "coordinates" : field, message];
+  }));
 }

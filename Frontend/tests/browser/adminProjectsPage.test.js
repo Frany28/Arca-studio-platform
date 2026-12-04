@@ -25,7 +25,7 @@ let origin;
 before(async () => {
   server = await createServer({ root: fileURLToPath(new URL("../../", import.meta.url)), cacheDir: getBrowserTestCacheDir(import.meta.url), configFile: false, envDir: false,
     plugins: [react(), tailwindcss()], define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api") },
-    server: { host: "127.0.0.1", port: 0 } });
+    server: { host: "127.0.0.1", port: 0, hmr: false } });
   await server.listen();
   origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await chromium.launch({ channel: process.env.ARCA_TEST_BROWSER_CHANNEL || (process.platform === "win32" ? "msedge" : undefined) });
@@ -39,7 +39,7 @@ after(async () => { await browser?.close(); await server?.close(); });
  * @param {Object} [options] - Tema, datos y manejador de mutaciones.
  * @returns {Promise<import("playwright").Page>} Página lista con la tabla cargada.
  */
-async function openPage(context, { theme = "light", projects = PROJECTS, requests = [], fail = false, hold = false, assignees = [], onMutation, viewport = { width: 1440, height: 1200 } } = {}) {
+async function openPage(context, { theme = "light", projects = PROJECTS, requests = [], fail = false, hold = false, assignees = [], onMutation, onRead, viewport = { width: 1440, height: 1200 } } = {}) {
   const session = await browser.newContext({ viewport });
   const page = applyBrowserTimeouts(await session.newPage());
   const errors = [];
@@ -52,19 +52,25 @@ async function openPage(context, { theme = "light", projects = PROJECTS, request
         errors.push(`Mutación no autorizada: ${pathname}`);
         return route.abort();
       }
-      const response = await onMutation({ method: route.request().method(), pathname, body: route.request().postDataJSON() });
+      const isJson = route.request().headers()["content-type"]?.includes("application/json");
+      const response = await onMutation({
+        method: route.request().method(), pathname,
+        body: isJson ? route.request().postDataJSON() : route.request().postDataBuffer(),
+      });
       return route.fulfill(response);
     }
     if (pathname === "/api/projects") {
       if (hold) return;
       return route.fulfill(fail ? { status: 503, json: { message: "No disponible" } } : { json: { projects, nextCursor: null } });
     }
-    const payload = {
+    const payload = onRead?.(pathname) ?? {
       "/api/auth/me": { user: { id: 1, firstName: "Admin", lastName: "Prueba", email: "admin@example.test", role: "admin", status: "active" } },
       "/api/admin/dashboard-metrics": { metrics: { requests: { total: 18 } } },
       "/api/admin/dashboard-overview": { overview: { recentActivity: [], newRequests: [] } },
       "/api/project-requests/review-queue": { projectRequests: requests, nextCursor: null },
       "/api/admin/assignees": { assignees },
+      "/api/admin/quotes/clients": { clients: [], nextCursor: null },
+      "/api/geoapify/address-suggestions": { suggestions: [] },
     }[pathname];
     if (!payload) errors.push(`Lectura no prevista: ${pathname}`);
     return route.fulfill({ status: payload ? 200 : 404, json: payload || {} });
@@ -183,6 +189,146 @@ test("Gestión: filtros, selección, paginación, foco y navegación existentes 
   await create.focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(`${origin}/dashboard-arquitecto/nuevo-proyecto`);
+  await page.getByRole("heading", { name: "Nuevo Proyecto", exact: true }).waitFor();
+});
+
+test("Nuevo Proyecto: valida, conserva errores y crea un solo borrador antes de continuar por las etapas", async (context) => {
+  const clients = [{ id: 7, name: "María Parra" }];
+  const assignees = [{ id: 9, name: "Sofía Tapia", roleCode: "architect", roleName: "Arquitecta" }];
+  const suffix = "/api/admin/projects/420/configuration";
+  const writes = [];
+  let configuration;
+  const storedFiles = [];
+  const page = await openPage(context, {
+    assignees,
+    onRead(path) {
+      if (path === "/api/admin/quotes/clients") return { clients, nextCursor: null };
+      if (path === "/api/geoapify/address-suggestions") return { suggestions: [
+        { formattedAddress: "Calle 78, Maracaibo", latitude: 10.6652778, longitude: -71.5958333, placeId: "place-78" },
+      ] };
+      if (path === suffix) return { configuration };
+      if (path === `${suffix}/files`) return { files: storedFiles, folders: [] };
+      return undefined;
+    },
+    async onMutation({ pathname, body }) {
+      writes.push({ pathname, body });
+      if (pathname === "/api/admin/projects/drafts") {
+        if (writes.length === 1) return { status: 400, json: {
+          code: "VALIDATION_ERROR", message: "Revisa los datos.", fields: { "body.general.generalArea": "Corrige el área general." },
+        } };
+        configuration = {
+          ...body.general, name: body.name, client: clients[0], clientId: body.clientId, assignees, id: 420,
+          status: "draft", editable: true, stages: [], milestones: [], warranties: [],
+        };
+        return { status: 201, json: { projectId: 420, configuration } };
+      }
+      if (pathname === `${suffix}/general`) {
+        configuration = { ...configuration, ...body };
+        return { json: { configuration } };
+      }
+      if (pathname === `${suffix}/tracking`) {
+        configuration = { ...configuration, ...body, stages: body.stages.map((stage) => ({ ...stage, id: 32 })) };
+        return { json: { configuration } };
+      }
+      if (pathname === `${suffix}/files`) {
+        assert.match(body.toString(), /^%PDF-/);
+        const file = { id: 81, folderId: null, size: body.length, name: "propuesta.pdf", fileType: "pdf", version: 1 };
+        storedFiles.push(file);
+        return { status: 201, json: { file } };
+      }
+      if (pathname === `${suffix}/warranties`) {
+        configuration = { ...configuration, warranties: body.warranties.map((warranty) => ({ ...warranty, id: 27 })) };
+        return { json: { configuration } };
+      }
+      assert.equal(pathname, `${suffix}/finalize`);
+      return { json: { configuration: { ...configuration, status: "pending", editable: false } } };
+    },
+  });
+  await page.getByRole("button", { name: "Nuevo", exact: true }).click();
+  const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
+  const save = page.getByRole("button", { name: "Guardar y continuar" });
+  await save.click();
+  assert.equal(await name.getAttribute("aria-invalid"), "true");
+  assert.equal(await page.getByRole("button", { name: "Gestión de archivos", exact: true }).isDisabled(), true);
+  assert.equal(writes.length, 0);
+  await name.fill("  Casa   Lago ");
+  const client = page.getByRole("combobox", { name: "Cliente del proyecto" });
+  await client.fill("María");
+  await client.press("Enter");
+  assert.equal(writes.length, 0);
+  await page.getByText("María Parra", { exact: true }).click();
+  await page.getByLabel("Responsables del proyecto", { exact: true }).fill("Sofía");
+  await page.getByText("Sofía Tapia", { exact: true }).click();
+  await page.getByLabel("Tipo de proyecto").selectOption("advertising_stand");
+  await page.getByLabel("Área general", { exact: true }).fill("0");
+  await save.click();
+  assert.equal(await page.getByLabel("Área general", { exact: true }).getAttribute("aria-invalid"), "true");
+  assert.equal(writes.length, 0);
+  await page.getByLabel("Área general", { exact: true }).fill("200,50");
+  await page.getByLabel("Área de construcción", { exact: true }).fill("80");
+  await page.getByLabel("Ubicación del proyecto").fill("Calle 78");
+  await page.getByRole("option", { name: "Calle 78, Maracaibo" }).click();
+  assert.equal(await page.getByLabel("Coordenadas del proyecto").inputValue(), "10.6652778, -71.5958333");
+  await page.getByLabel("Zonificación").fill("Sala y cocina");
+  await page.getByRole("button", { name: "Vista previa", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Vista previa" });
+  await preview.getByText(/Casa\s+Lago/).waitFor();
+  assert.equal(writes.length, 0);
+  await page.keyboard.press("Escape");
+  await preview.waitFor({ state: "detached" });
+  await save.click();
+  await page.getByText("Corrige el área general.", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Área general", { exact: true }).inputValue(), "200,50");
+  await save.evaluate((button) => { button.click(); button.click(); });
+  await page.waitForURL(`${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=tracking`);
+  assert.equal(writes.length, 2, "solo un POST por intento, incluido el rechazado");
+  assert.deepEqual(
+    { ...writes[1].body, general: { ...writes[1].body.general } },
+    { name: "Casa Lago", clientId: 7, general: {
+      assigneeIds: [9], conditions: null, constructionArea: 80, equipment: null, formattedAddress: "Calle 78, Maracaibo",
+      generalArea: 200.5, latitude: 10.6652778, longitude: -71.5958333, location: "Calle 78, Maracaibo",
+      procedures: null, projectType: "advertising_stand", providerPlaceId: "place-78", zoning: "Sala y cocina",
+    } },
+  );
+  await page.getByRole("button", { name: "Información general", exact: true }).click();
+  assert.equal(await name.inputValue(), "Casa Lago");
+  await save.click();
+  await page.getByRole("button", { name: "Agregar fase" }).click();
+  await page.getByRole("textbox", { name: /^Fase 1/ }).fill("Diseño");
+  await page.getByLabel("Inicio estimado").fill("2026-12-04");
+  await page.getByLabel("Fin estimado").fill("2026-12-10");
+  await save.click();
+  await page.getByRole("heading", { name: "Gestión de archivos", exact: true }).waitFor({ state: "attached" });
+  const files = page.getByRole("region", { name: "Gestión de archivos", exact: true });
+  await files.getByRole("button", { name: "Nuevo", exact: true }).click();
+  const upload = page.getByRole("dialog", { name: "Nuevo archivo" });
+  await upload.locator('input[type="file"]').setInputFiles({
+    name: "propuesta.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
+  await upload.getByRole("button", { name: "Confirmar", exact: true }).click();
+  await files.getByRole("link", { name: "Abrir propuesta.pdf en una pestaña nueva" }).waitFor();
+  await save.click();
+  await page.waitForURL(`${origin}/dashboard-arquitecto/nuevo-proyecto/420?etapa=warranties`);
+  await page.reload();
+  await page.getByRole("button", { name: "Agregar garantía" }).click();
+  await page.getByLabel("Producto").fill("Equipo");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  const cancel = page.getByRole("dialog", { name: "Confirmar salida sin guardar los cambios" });
+  await cancel.waitFor();
+  await page.keyboard.press("Escape");
+  await cancel.waitFor({ state: "hidden" });
+  assert.equal(await page.getByLabel("Producto").inputValue(), "Equipo");
+  await page.getByLabel("Modelo").fill("Modelo A");
+  await page.getByLabel("Código").fill("ID-27");
+  await page.getByLabel("Fecha de inicio").fill("2026-12-04");
+  await page.getByLabel("Fecha de servicio").fill("2026-12-05");
+  await page.getByLabel("Fecha de finalización y último servicio").fill("2026-12-06");
+  await page.getByRole("button", { name: "Finalizar", exact: true }).click();
+  await page.waitForURL(`${origin}/gestion-proyectos`);
+  assert.deepEqual(writes.map((entry) => entry.pathname), [
+    "/api/admin/projects/drafts", "/api/admin/projects/drafts",
+    `${suffix}/general`, `${suffix}/tracking`, `${suffix}/files`, `${suffix}/warranties`, `${suffix}/finalize`,
+  ]);
 });
 
 test("Gestión: carga, vacío y error conservan su contexto y acción de reintento", async (context) => {
@@ -194,6 +340,29 @@ test("Gestión: carga, vacío y error conservan su contexto y acción de reinten
   const request = error.waitForRequest((request) => new URL(request.url()).pathname === "/api/projects");
   await error.getByRole("button", { name: "Reintentar", exact: true }).click();
   await request;
+});
+
+test("Gestión: el lápiz reabre el borrador y cancelar solo descarta cambios locales", async (context) => {
+  const draft = { ...PROJECTS[0], id: 420, name: "Casa en borrador", status: "draft" };
+  const page = await openPage(context, {
+    projects: [draft, ...PROJECTS.slice(1)],
+    onRead: (path) => path === "/api/admin/projects/420/configuration" ? {
+      configuration: { ...draft, editable: true, clientId: draft.client.id },
+    } : undefined,
+  });
+  const edit = page.getByRole("button", { name: "Editar Casa en borrador", exact: true });
+  await edit.click();
+  const cancel = page.getByRole("button", { name: "Cancelar", exact: true });
+  await cancel.click();
+  await page.waitForURL(`${origin}/gestion-proyectos`);
+  await edit.click();
+  const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
+  await name.fill("Nombre local");
+  await cancel.click();
+  await page.getByRole("button", { name: "Descartar", exact: true }).click();
+  await page.waitForURL(`${origin}/gestion-proyectos`);
+  await edit.click();
+  assert.equal(await name.inputValue(), draft.name);
 });
 
 /** Crea una respuesta controlable para observar pending, duplicados y orden de actualización. */

@@ -27,12 +27,13 @@ const COPY = Object.freeze({
  * @param {Object} item - Elemento de useAdminFileUploadQueue.
  * @param {Object} queue - Cola (acciones).
  * @param {() => void} [closeAfterRetry] - Cierra el reemplazo si se confirma en el reintento.
+ * @param {string} [completedLabel] - Texto de éxito según el contrato de carga.
  * @returns {Object} Tarjeta.
  */
-function toCard(item, queue, closeAfterRetry) {
+function toCard(item, queue, closeAfterRetry, completedLabel = "Subido · Pendiente de revisión") {
   const status = item.status === "failed" ? "failed" : item.status;
   return {
-    completedLabel: item.notice || "Subido · Pendiente de revisión",
+    completedLabel: item.notice || completedLabel,
     currentSizeLabel: formatStorage(item.status === "completed" ? item.file.size : item.loaded, { maximumFractionDigits: 1 }),
     errorMessage: item.error,
     id: item.id,
@@ -60,13 +61,14 @@ const CHANGE_NOTE_PLACEHOLDER = "Ej. “Falta firma del cliente, Datos actualiza
  * cambio *» (obligatorio, ≤255, lo exige la API), con 4 px entre bloques; el archivo que se
  * reemplaza se anuncia a los lectores de pantalla en la descripción del diálogo. Lo abren
  * «Reemplazar» del visor, el «+» del drawer «Historial de versiones» y «Más opciones» de la tabla.
- * Todo archivo o versión subida queda pendiente de revisión; el aviso lo da la página con la
- * respuesta confirmada.
+ * Gestión de archivos deja las cargas pendientes de revisión. En configuración se usa el
+ * contrato de borradores, cuya respuesta depende de la activación efectiva de la revisión.
  * Mientras una carga está en curso no se cierra: se cancela desde su tarjeta, y la cola reconcilia
  * con lo guardado si la carga llegó a registrarse.
  *
  * @param {Object} props - Modo, destino y callbacks.
- * @param {"upload"|"replace"} props.mode - Operación.
+ * @param {"upload"|"replace"|"configuration"} props.mode - Operación.
+ * @param {Object[]} [props.existingFiles] - Archivos ya leídos antes de cargar en un borrador.
  * @param {{ project: Object, folder: Object|null }} [props.target] - Destino fijo de «Nuevo archivo»: la
  *   ubicación abierta al abrir el diálogo (`folder` null: raíz del proyecto). No se puede cambiar.
  * @param {{ projectId: number, fileId: number, name: string, folderSystemKey: string|null }} [props.file] - Archivo a reemplazar.
@@ -74,9 +76,10 @@ const CHANGE_NOTE_PLACEHOLDER = "Ej. “Falta firma del cliente, Datos actualiza
  * @param {() => void} props.onClose - Cierra el diálogo.
  * @returns {import("react").ReactElement} Modal en portal.
  */
-function AdminFileUploadDialog({ file, mode, onClose, onUploaded, target }) {
+function AdminFileUploadDialog({ existingFiles = [], file, mode, onClose, onUploaded, target }) {
   const replacing = mode === "replace";
-  const copy = COPY[mode];
+  const configuring = mode === "configuration";
+  const copy = COPY[replacing ? "replace" : "upload"];
   const formId = useId();
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
@@ -98,13 +101,26 @@ function AdminFileUploadDialog({ file, mode, onClose, onUploaded, target }) {
       destination: destinationFolder ? destinationPath : `${target?.project?.name ?? ""} (raíz del proyecto)`,
       file: uploaded,
     }),
-    reconcile: replacing ? reconcileReplacement : reconcileUpload,
+    reconcile: replacing ? reconcileReplacement : configuring ? reconcileConfigurationUpload : reconcileUpload,
+    reconciledNotice: configuring ? "La carga ya estaba registrada y se conserva." : undefined,
     single: replacing,
     upload: (chosen, options) => (replacing
       ? api.fileManager.replaceVersion({ ...options, changeNote: note.trim(), file: chosen, fileId: file.fileId, projectId })
-      : api.fileManager.uploadFile({ ...options, file: chosen, folderId: destinationFolder?.id ?? null, projectId })),
+      : (configuring ? api.projectConfiguration : api.fileManager).uploadFile({
+        ...options, file: chosen, folderId: destinationFolder?.id ?? null, projectId,
+      })),
     validate: (chosen, takenNames) => validateUploadFile(chosen, { folder, takenNames }),
   });
+
+  /** Relee la carpeta del borrador para reconciliar una respuesta de carga perdida. */
+  async function reconcileConfigurationUpload(chosen) {
+    const { files } = await api.projectConfiguration.listFiles({ projectId });
+    const previousIds = new Set(existingFiles.map((item) => item.id));
+    const stored = files.find((item) => !previousIds.has(item.id)
+      && (item.folderId ?? null) === (destinationFolder?.id ?? null)
+      && item.name === chosen.name.trim() && item.size === chosen.size);
+    return stored ? { file: stored } : null;
+  }
 
   /**
    * Comprueba si un archivo nuevo quedó registrado pese a la cancelación o a perder la respuesta.
@@ -159,7 +175,7 @@ function AdminFileUploadDialog({ file, mode, onClose, onUploaded, target }) {
     if (await queue.start()) onClose();
   }
 
-  const cards = queue.items.map((item) => toCard(item, queue, replacing ? onClose : undefined));
+  const cards = queue.items.map((item) => toCard(item, queue, replacing ? onClose : undefined, configuring ? "Subido" : undefined));
   const done = queue.items.length > 0 && queue.items.every((item) => item.status === "completed");
 
   return (

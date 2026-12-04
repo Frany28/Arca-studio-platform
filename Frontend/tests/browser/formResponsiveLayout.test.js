@@ -10,6 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { applyBrowserTimeouts, NAVIGATION_TIMEOUT_MS } from "../helpers/browserTimeouts.js";
 
 const VIEWPORT_WIDTHS = [320, 375, 430, 768, 1024, 1279, 1280, 1440];
+const CREATION_WIDTHS = [320, 360, 375, 430, 768, 1024, 1279, 1280, 1440, 1920];
 const SIDEBAR_SELECTOR = 'aside[aria-label="Navegación lateral"]';
 const TOGGLE_NAME = /^(Contraer|Expandir) navegación lateral$/;
 const SETTINGS_TABS = ["Perfil", "Seguridad", "Preferencias", "Soporte"];
@@ -17,6 +18,8 @@ const READ_FIXTURES = {
   "/api/projects": { projects: [], nextCursor: null },
   "/api/project-requests": { projectRequests: [], nextCursor: null },
   "/api/environment-comments": { comments: [], nextCursor: null },
+  "/api/admin/assignees": { assignees: [] },
+  "/api/admin/quotes/clients": { clients: [], nextCursor: null },
 };
 let server;
 let browser;
@@ -29,7 +32,7 @@ before(async () => {
     envDir: false,
     plugins: [react(), tailwindcss()],
     define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api") },
-    server: { host: "127.0.0.1", port: 0 },
+    server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await server.listen();
   origin = `http://127.0.0.1:${server.httpServer.address().port}`;
@@ -55,7 +58,7 @@ after(async () => {
  * @returns {Promise<import("playwright").Page>} Página lista para interactuar y medir.
  */
 async function openForm(context, path, { theme = "light", role: requestedRole, mutations = {}, ...options } = {}) {
-  const role = requestedRole || (path === "/configuraciones" ? "admin" : "architect");
+  const role = requestedRole || "admin";
   const sentMutations = [];
   const session = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
   const page = applyBrowserTimeouts(await session.newPage());
@@ -114,13 +117,24 @@ async function setRailState(page, width, expanded) {
     return;
   }
   const toggle = page.locator(`${SIDEBAR_SELECTOR}:visible`).getByRole("button", { name: TOGGLE_NAME });
-  if (await toggle.getAttribute("aria-expanded") !== String(expanded)) await toggle.click();
+  // El riel puede estar apareciendo después de una vista móvil. Lee el toggle
+  // solo cuando su ancho y su estado coincidan tras el cambio de viewport.
+  await page.waitForFunction(({ selector, expectedWidth }) => {
+    const rail = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length);
+    if (!rail) return false;
+    const open = rail.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded") === "true";
+    return Math.abs(rail.getBoundingClientRect().width - (open ? expectedWidth : 76)) < 0.5;
+  }, { selector: SIDEBAR_SELECTOR, expectedWidth: width >= 1024 ? 312 : 234 });
+  if (await toggle.getAttribute("aria-expanded") !== String(expanded)) await toggle.press("Space");
   const expectedWidth = expanded ? (width >= 1024 ? 312 : 234) : 76;
   await page.waitForFunction(({ selector, expanded, expectedWidth }) => {
     const rail = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length);
     return rail?.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded") === String(expanded)
       && Math.abs(rail.getBoundingClientRect().width - expectedWidth) < 0.5;
-  }, { selector: SIDEBAR_SELECTOR, expanded, expectedWidth });
+  }, { selector: SIDEBAR_SELECTOR, expanded, expectedWidth }).catch(async (error) => {
+    const actual = await page.locator(`${SIDEBAR_SELECTOR}:visible`).boundingBox();
+    throw new Error(`Riel a ${width}px, expandido=${expanded}, ancho medido=${actual?.width}, aria-expanded=${await toggle.getAttribute("aria-expanded")}`, { cause: error });
+  });
 }
 
 /**
@@ -158,9 +172,16 @@ function measureFormOverflow(page) {
  * @param {string} description Identifica el panel en los fallos.
  * @returns {Promise<void>} Finaliza con todos los controles dentro del layout.
  */
-async function checkResponsiveMatrix(page, description) {
-  for (const width of VIEWPORT_WIDTHS) {
+async function checkResponsiveMatrix(page, description, widths = VIEWPORT_WIDTHS) {
+  let wasWeb = page.viewportSize().width >= 1280;
+  for (const width of widths) {
     await page.setViewportSize({ width, height: 1000 });
+    const isWeb = width >= 1280;
+    if (wasWeb !== isWeb && width >= 768) {
+      // El listener de matchMedia restablece el riel al cruzar el breakpoint.
+      await setRailStateAfterBreakpoint(page, isWeb);
+    }
+    wasWeb = isWeb;
     for (const expanded of width < 768 ? [false] : [false, true]) {
       await setRailState(page, width, expanded);
       assert.deepEqual(await measureFormOverflow(page), {
@@ -168,6 +189,13 @@ async function checkResponsiveMatrix(page, description) {
       }, `${description}, ${width} px, ${width < 768 ? "móvil" : expanded ? "expandido" : "contraído"}`);
     }
   }
+}
+
+function setRailStateAfterBreakpoint(page, isWeb) {
+  return page.waitForFunction(({ selector, expected }) => {
+    const rail = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length);
+    return rail?.querySelector("button[aria-expanded]")?.getAttribute("aria-expanded") === String(expected);
+  }, { selector: SIDEBAR_SELECTOR, expected: isWeb });
 }
 
 for (const theme of ["light", "dark"]) {
@@ -203,25 +231,19 @@ for (const theme of ["light", "dark"]) {
     const page = await openForm(context, "/dashboard-arquitecto/nuevo-proyecto", { theme });
     const name = page.getByRole("textbox", { name: "Nombre del proyecto" });
     await name.fill("Proyecto responsive conservado");
-    await page.getByRole("button", { name: "Seleccionar tipo de proyecto", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Residencial", exact: true }).click();
+    const type = page.getByRole("combobox", { name: "Tipo de proyecto", exact: true });
+    await type.selectOption("residential");
     await page.setViewportSize({ width: 320, height: 1000 });
-    await page.getByRole("button", { name: "Seleccionar tipo de proyecto", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Comercial", exact: true }).waitFor();
     assert.deepEqual(await measureFormOverflow(page), { document: 0, content: 0, panel: 0, outsideControls: [] });
-    await page.keyboard.press("Escape");
-    await checkResponsiveMatrix(page, `Nuevo proyecto ${theme}`);
+    await checkResponsiveMatrix(page, `Nuevo proyecto ${theme}`, CREATION_WIDTHS);
     assert.equal(await name.inputValue(), "Proyecto responsive conservado");
-    assert.equal(await page.getByRole("button", { name: "Seleccionar tipo de proyecto", exact: true }).textContent(), "Residencial");
-    await page.locator(`${SIDEBAR_SELECTOR}:visible`).getByRole("button", { name: "Ver más proyectos", exact: true }).click();
-    await page.waitForURL(`${origin}/proyectos`);
+    assert.equal(await type.inputValue(), "residential");
   });
 }
 
-test("Escritorio 1440 px: ambos formularios conservan la geometría anterior de sus controles", async (context) => {
+test("Escritorio 1440 px: Configuración conserva la geometría de sus controles", async (context) => {
   for (const [path, controls] of [
     ["/configuraciones", [["Nombre", 690, 268], ["Empresa", 1034, 268], ["Correo electrónico", 690, 268]]],
-    ["/dashboard-arquitecto/nuevo-proyecto", [["Nombre del proyecto", 750, 292], ["Área general", 750, 292], ["Área de construcción", 1086, 292], ["Ubicación del proyecto", 750, 628]]],
   ]) {
     const page = await openForm(context, path);
     await setRailState(page, 1440, true);
@@ -230,6 +252,13 @@ test("Escritorio 1440 px: ambos formularios conservan la geometría anterior de 
       assert.ok(Math.abs(box.x - x) < 0.5 && Math.abs(box.width - width) < 0.5, `${path}: geometría de ${name}: ${JSON.stringify(box)}`);
     }
   }
+});
+
+test("Nuevo proyecto: el arquitecto conserva su navegación y no puede acceder al formulario administrativo", async (context) => {
+  const page = await openForm(context, "/dashboard-arquitecto/nuevo-proyecto", { role: "architect" });
+  await page.getByText("Solo los administradores pueden crear y configurar proyectos.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Guardar y continuar" }).count(), 0);
+  assert.deepEqual(page.mutations, []);
 });
 
 test("Configuración sigue las variantes de Figma: pestañas horizontales en móvil y menú lateral desde tablet", async (context) => {

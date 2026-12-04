@@ -19,7 +19,7 @@ const SECTION_SAVERS = Object.freeze({
  * @param {number|null} projectId - Proyecto a configurar o null al crear.
  * @returns {{configuration: Object|null, error: Object|null, loading: boolean, saving: boolean,
  *   reload: Function, saveSection: (section: "general"|"tracking"|"warranties", payload: Object, id?: number) => Promise<Object>,
- *   finalize: () => Promise<Object>, createDraft: (params: {clientId: number, name: string}) => Promise<number>}} Estado y acciones.
+ *   finalize: () => Promise<Object>, createDraft: (params: {clientId: number, name: string, general: Object}) => Promise<Object>}} Estado y acciones.
  */
 export default function useProjectConfiguration(projectId) {
   const [state, setState] = useState({ configuration: null, error: null, loadedId: null });
@@ -66,10 +66,10 @@ export default function useProjectConfiguration(projectId) {
     [projectId, runWrite],
   );
   const finalize = useCallback(() => runWrite(() => api.projectConfiguration.finalize({ projectId })), [projectId, runWrite]);
-  const createDraft = useCallback(async ({ clientId, name }) => {
-    const data = await runWrite(() => api.projectConfiguration.createDraft({ clientId, name }));
-    return data.projectId;
-  }, [runWrite]);
+  const createDraft = useCallback(
+    (payload) => runWrite(() => api.projectConfiguration.createDraft(payload)),
+    [runWrite],
+  );
 
   const isCurrent = projectId && state.loadedId === projectId;
   return {

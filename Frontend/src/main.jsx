@@ -143,6 +143,7 @@ const router = createBrowserRouter(
             </Route>
 
             <Route element={<ProtectedRoute allowedRoles={["admin"]} />}>
+              <Route path="/dashboard-arquitecto/nuevo-proyecto/:projectId" element={<NewArchitectProjectPage />} />
               <Route path="/archivos" element={<AdminFilesPage />} />
               <Route path="/usuarios" element={<AdminUsersPage />} />
               <Route path="/gestion-proyectos" element={<AdminProjectsPage />} />

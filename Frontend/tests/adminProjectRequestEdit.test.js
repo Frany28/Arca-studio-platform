@@ -62,8 +62,8 @@ test("el lápiz de una solicitud abre «Editar solicitud» y la creación conser
   assert.equal(ADMIN_PROJECT_REQUEST_EDIT_ROUTE, "/solicitudes-proyecto/:projectRequestId/editar");
   assert.equal(getAdminProjectRequestEditPath(42), "/solicitudes-proyecto/42/editar");
   const [projectsPage, routes] = await Promise.all([source("pages/admin-projects/AdminProjectsPage.jsx"), source("main.jsx")]);
-  assert.match(projectsPage, /onEditProject=\{\(row\) => navigate\(getAdminProjectRequestEditPath\(row\.requestId\)/);
-  assert.match(projectsPage, /canEditProject=\{isProjectRequestRow\}/, "el lápiz de los proyectos sigue deshabilitado");
+  assert.match(projectsPage, /onEditProject=\{\(row\) => isProjectRequestRow\(row\)\s*\? navigate\(getAdminProjectRequestEditPath\(row\.requestId\)/);
+  assert.match(projectsPage, /canEditProject=\{\(row\) => isProjectRequestRow\(row\) \|\| row\.status === "draft"\}/);
   assert.match(routes, /<Route path=\{ADMIN_PROJECT_REQUEST_EDIT_ROUTE\} element=\{<AdminProjectRequestEditPage \/>\} \/>/);
   assert.match(routes, /<Route path="\/solicitudes\/nueva" element=\{<ProjectRequestPage \/>\} \/>/);
   // La edición está dentro del bloque exclusivo de administradores.

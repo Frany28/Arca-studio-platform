@@ -334,30 +334,31 @@ function RecentDocumentsSection({
 export default function ProjectInfoPanel({
   empty = false,
   onViewDocument,
+  preview = false,
   project,
 }) {
   return (
     <section className="flex w-full min-w-0 flex-col gap-[24px]">
       <OverviewMetrics empty={empty} project={project} />
       <LocationRow empty={empty} project={project} />
-      <MapEmbed empty={empty} coordinates={project?.locationCoordinates} />
+      {!preview || project?.locationCoordinates ? <MapEmbed empty={empty} coordinates={project?.locationCoordinates} /> : null}
 
       <div className="flex w-full min-w-0 flex-col items-start gap-[24px] min-[1024px]:flex-row min-[1024px]:gap-[16px]">
         <TechnicalSpecificationsSection
           empty={empty}
           technicalSpecifications={project?.technicalSpecifications}
         />
-        <RequirementsSection
+        {!preview ? <RequirementsSection
           empty={empty}
           requirements={project?.requirements}
-        />
+        /> : null}
       </div>
 
-      <RecentDocumentsSection
+      {!preview ? <RecentDocumentsSection
         documents={project?.recentDocuments}
         empty={empty}
         onViewDocument={onViewDocument}
-      />
+      /> : null}
 
     </section>
   );

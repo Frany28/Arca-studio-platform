@@ -12,6 +12,7 @@ import {
   mapRequestToDraftProject,
 } from "../src/domain/projectConfiguration.js";
 import {
+  projectDraftCreateSchema,
   projectGeneralConfigurationSchema,
   projectTrackingConfigurationSchema,
   projectWarrantiesConfigurationSchema,
@@ -36,6 +37,22 @@ const REQUEST_ROW = {
   project_type: "residential",
   provider_place_id: "geo-1",
 };
+
+test("el alta manual acepta el contrato anterior y valida los datos generales iniciales", () => {
+  const minimal = { clientId: 4, name: "  Casa Lago  " };
+  assert.deepEqual(projectDraftCreateSchema.parse({ body: minimal }).body, { clientId: 4, name: "Casa Lago" });
+  const general = { assigneeIds: [], projectType: "advertising_stand", generalArea: 80, latitude: 10.6, longitude: -71.6 };
+  assert.equal(projectDraftCreateSchema.parse({ body: { ...minimal, general } }).body.general.generalArea, 80);
+  for (const invalid of [
+    { ...general, longitude: null }, { ...general, constructionArea: 0 }, { ...general, generalArea: 100000000 },
+    { ...general, assigneeIds: [4, 4] }, { ...general, projectType: "stands_exhibitions" },
+  ]) {
+    assert.equal(projectDraftCreateSchema.safeParse({ body: { ...minimal, general: invalid } }).success, false);
+  }
+  assert.equal(translateProjectConfigurationError({
+    code: "23505", constraint: "uq_projects_client_active_name",
+  }).code, "PROJECT_NAME_ALREADY_EXISTS");
+});
 
 test("la aprobación solo copia datos equivalentes; inversión, tamaño y plazo quedan como referencia", () => {
   const draft = mapRequestToDraftProject(REQUEST_ROW);

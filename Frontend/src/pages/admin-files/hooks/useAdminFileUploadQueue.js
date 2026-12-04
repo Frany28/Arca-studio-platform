@@ -23,19 +23,23 @@ let nextItemId = 0;
  * @param {(file: File, takenNames: string[]) => string} params.validate - Motivo del rechazo o "".
  * @param {(file: File, options: {signal: AbortSignal, onUploadProgress: Function}) => Promise<Object>} params.upload - Transfiere.
  * @param {(file: File) => Promise<Object|null>} params.reconcile - Resultado guardado o null.
+ * @param {string} [params.reconciledNotice] - Mensaje al comprobar que la carga se guardó.
  * @param {(result: Object, file: File, meta: {reconciled: boolean}) => void} params.onUploaded - Carga confirmada.
  * @param {boolean} [params.single=false] - Un solo archivo por diálogo.
  * @param {string} [params.location] - Ubicación destino legible, para nombrarla en un conflicto de nombre.
  * @returns {Object} Elementos, estado y acciones (`add`, `start`, `retry`, `remove`, `abort`).
  */
-export function useAdminFileUploadQueue({ location = "", onUploaded, reconcile, single = false, upload, validate }) {
+export function useAdminFileUploadQueue({
+  location = "", onUploaded, reconcile, reconciledNotice = "La carga ya estaba registrada: se conserva y queda pendiente de revisión.",
+  single = false, upload, validate,
+}) {
   const [items, setItems] = useState([]);
   const itemsRef = useRef(items);
   const activeRef = useRef(null);
   const runningRef = useRef(false);
-  const callbacks = useRef({ location, onUploaded, reconcile, upload, validate });
+  const callbacks = useRef({ location, onUploaded, reconcile, reconciledNotice, upload, validate });
   useEffect(() => {
-    callbacks.current = { location, onUploaded, reconcile, upload, validate };
+    callbacks.current = { location, onUploaded, reconcile, reconciledNotice, upload, validate };
   });
   useEffect(() => () => activeRef.current?.controller.abort(), []);
 
@@ -115,7 +119,7 @@ export function useAdminFileUploadQueue({ location = "", onUploaded, reconcile, 
         saved = null;
       }
       if (saved) {
-        patch(item.id, { notice: "La carga ya estaba registrada: se conserva y queda pendiente de revisión.", progress: 100, status: "completed" });
+        patch(item.id, { notice: callbacks.current.reconciledNotice, progress: 100, status: "completed" });
         callbacks.current.onUploaded(saved, item.file, { reconciled: true });
       } else if (userCancelled) {
         commit((current) => current.filter((candidate) => candidate.id !== item.id));
