@@ -4,7 +4,7 @@ import HintText from "../../../components/ui/HintText/HintText.jsx";
 import Label from "../../../components/ui/Label/Label.jsx";
 
 /** Compone el dropdown del sistema con etiqueta, selección única y error del formulario. */
-export function ConfigurationSelect({ disabled, label, error, options, prompt, requiredForCompletion = false, value, onChange }) {
+export function ConfigurationSelect({ disabled, label, error, options, prompt, requiredForCompletion = false, triggerHeightClassName = "h-[36px]", value, onChange }) {
   const id = useId();
   const selectedLabel = options.find((option) => option.id === value)?.label;
   const description = [selectedLabel ? `${id}-selection` : null, error ? `${id}-error` : null].filter(Boolean).join(" ");
@@ -18,7 +18,7 @@ export function ConfigurationSelect({ disabled, label, error, options, prompt, r
         aria-invalid={Boolean(error) || undefined}
         aria-describedby={description || undefined}
         triggerId={id}
-        triggerHeightClassName="h-[36px]"
+        triggerHeightClassName={triggerHeightClassName}
         triggerPaddingXClassName="px-[16px]"
         triggerWrapperClassName={error ? "!border-[var(--color-danger-100)]" : undefined}
         type="Text"
