@@ -63,7 +63,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
       <section className="flex min-w-0 flex-col gap-[16px] rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] p-[16px]" aria-labelledby="project-tracking-stages-title">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-stages-title" className="text-heading-8 text-[var(--color-text-200)]">Fases del Proyecto</h2>
-          <ScheduleAddButton disabled={!canAddStage} onClick={() => onChange({ stages: [...stages, {
+          <ScheduleAddButton iconSize={20} disabled={!canAddStage} onClick={() => onChange({ stages: [...stages, {
             key: crypto.randomUUID(), name: "", status: "pending", startDate: null, endDate: null,
           }] })}>Agregar Fase</ScheduleAddButton>
         </div>
@@ -111,7 +111,7 @@ export function ConfigurationTracking({ disabled, errors, form, onChange }) {
       <section className="flex min-w-0 flex-col gap-[16px] border-b border-[var(--color-neutral-200)] pb-[16px]" aria-labelledby="project-tracking-milestones-title">
         <div className="flex flex-wrap items-center justify-between gap-[12px]">
           <h2 id="project-tracking-milestones-title" className="text-heading-8 text-[var(--color-text-200)]">Hitos del Proyecto</h2>
-          <ScheduleAddButton disabled={!canAddMilestone} onClick={() => onChange({ milestones: [...milestones, {
+          <ScheduleAddButton iconSize={20} disabled={!canAddMilestone} onClick={() => onChange({ milestones: [...milestones, {
             key: crypto.randomUUID(), title: "", dueDate: null,
           }] })}>Agregar Hito</ScheduleAddButton>
         </div>
