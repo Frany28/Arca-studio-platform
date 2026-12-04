@@ -62,17 +62,20 @@ test("edición: exige expectedVersion y el id numérico de la cotización", () =
 
 test("listado: orden por defecto, intervalo coherente y cursor del mismo orden", () => {
   const parsed = quoteListSchema.parse({ query: {} }).query;
-  assert.equal(parsed.sort, "code");
-  assert.equal(parsed.direction, "asc");
+  assert.equal(parsed.sort, "createdAt");
+  assert.equal(parsed.direction, "desc");
 
   const range = { createdBefore: "2026-03-27T04:00:00.000Z", createdFrom: "2026-03-20T04:00:00.000Z" };
   assert.deepEqual(errorPaths(quoteListSchema, { query: range }), []);
   assert.ok(errorPaths(quoteListSchema, { query: { createdBefore: range.createdFrom, createdFrom: range.createdBefore } }).includes("query.createdFrom"));
   assert.ok(errorPaths(quoteListSchema, { query: { createdFrom: "2026-03-20" } }).includes("query.createdFrom"), "Exige zona horaria");
 
-  assert.deepEqual(errorPaths(quoteListSchema, { query: { cursor: encodeCursor(["7", "7"]) } }), []);
+  const createdCursor = encodeCursor(["2026-03-20T04:00:00.000Z", "7"]);
+  const codeCursor = encodeCursor(["7", "7"]);
+  assert.deepEqual(errorPaths(quoteListSchema, { query: { cursor: createdCursor } }), []);
+  assert.deepEqual(errorPaths(quoteListSchema, { query: { cursor: codeCursor, sort: "code" } }), []);
   assert.deepEqual(errorPaths(quoteListSchema, { query: { cursor: encodeCursor(["2400.00", "7"]), sort: "total" } }), []);
-  assert.ok(errorPaths(quoteListSchema, { query: { cursor: encodeCursor(["2400.00", "7"]) } }).includes("query.cursor"), "Cursor de total en orden por código");
+  assert.ok(errorPaths(quoteListSchema, { query: { cursor: encodeCursor(["2400.00", "7"]), sort: "code" } }).includes("query.cursor"), "Cursor de total en orden por código");
   assert.ok(errorPaths(quoteListSchema, { query: { cursor: "no-es-un-cursor" } }).includes("query.cursor"));
   assert.ok(errorPaths(quoteListSchema, { query: { sort: "client" } }).includes("query.sort"));
 });

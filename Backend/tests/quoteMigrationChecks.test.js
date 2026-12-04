@@ -53,7 +53,11 @@ test("postcheck.sql enumera exactamente las restricciones, índices y triggers q
   };
   const expectedBlock = (heading) => {
     const start = postcheck.indexOf(heading);
-    const values = postcheck.slice(start, postcheck.indexOf(")\nSELECT", start));
+    assert.notEqual(start, -1, `No se encontró la sección ${heading}`);
+    const remaining = postcheck.slice(start + heading.length);
+    const nextSection = remaining.search(/\r?\n-- \d+\./);
+    const end = nextSection === -1 ? postcheck.length : start + heading.length + nextSection;
+    const values = postcheck.slice(start, end);
     return [...values.matchAll(/\('(\w+)'\)/g)].map((match) => match[1]);
   };
   assert.ok(created.constraints.length > 20 && created.indexes.length > 5, "La migración se analizó");
