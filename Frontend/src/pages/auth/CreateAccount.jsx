@@ -89,7 +89,6 @@ function CreateAccount() {
     } catch (error) {
       const errors = { ...(error.fields || {}) };
       if (error.code === "EMAIL_ALREADY_EXISTS") errors.email = error.message;
-      if (error.code === "DOCUMENT_NUMBER_ALREADY_EXISTS") errors.documentNumber = error.message;
       if (error.code === "PHONE_ALREADY_EXISTS") errors.phone = error.message;
       setFieldErrors(errors);
       setToast({ id: Date.now(), title: "No pudimos continuar", description: error.message });

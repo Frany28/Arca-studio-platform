@@ -41,7 +41,7 @@ export async function findPendingRegistrationByEmail(email) {
  * retiene un pendiente vencido y no completado de OTRO correo (el índice único no distingue vencidos y
  * permitía bloquear un número ajeno indefinidamente). Los registros completados se conservan.
  *
- * @param {object} payload - Datos validados del registro (nombre, correo, teléfono, token y vencimiento).
+ * @param {object} payload - Datos validados del registro (nombre, correo, teléfono, C.I./RIF normalizado, token y vencimiento).
  * @returns {Promise<{ id: number|string, email: string, expires_at: Date }>} Registro pendiente vigente.
  * @throws {Error} Cuando PostgreSQL falla o el teléfono pertenece a un registro pendiente vigente.
  */
@@ -73,14 +73,15 @@ async function insertPendingRegistration(client, payload) {
   const result = await client.query(
     `
       insert into public.user_registrations (
-        first_name, last_name, email, phone, company_name, referral_source,
+        first_name, last_name, email, phone, company_name, document_number, referral_source,
         token_hash, expires_at
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8)
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       on conflict ((lower(email))) do update set
         first_name = excluded.first_name,
         last_name = excluded.last_name,
         phone = excluded.phone,
         company_name = excluded.company_name,
+        document_number = excluded.document_number,
         referral_source = excluded.referral_source,
         token_hash = excluded.token_hash,
         expires_at = excluded.expires_at,
@@ -94,6 +95,7 @@ async function insertPendingRegistration(client, payload) {
       payload.email,
       payload.phone,
       payload.company || null,
+      payload.documentNumber || null,
       payload.referralSource,
       payload.tokenHash,
       payload.expiresAt,
@@ -201,13 +203,14 @@ export async function completePendingRegistration({ email, tokenHash, passwordHa
 
     const clientResult = await client.query(
       `
-        insert into public.clients (name, company_name, email, phone, referral_source)
-        values ($1, $2, $3, $4, $5)
+        insert into public.clients (name, company_name, document_number, email, phone, referral_source)
+        values ($1, $2, $3, $4, $5, $6)
         returning id
       `,
       [
         `${pending.first_name} ${pending.last_name}`,
         pending.company_name,
+        pending.document_number,
         pending.email,
         pending.phone,
         pending.referral_source,

@@ -13,6 +13,7 @@ test("registration normalizes identity data without making names unique", () => 
       fullName: "  María   Pérez González ",
       email: " MARIA@EXAMPLE.COM ",
       phone: "(414) 123-4567",
+      documentNumber: "V-26.053.066",
       company: " ARCA ",
       referralSource: "instagram",
     },
@@ -22,12 +23,14 @@ test("registration normalizes identity data without making names unique", () => 
   assert.deepEqual(first.body.fullName, { firstName: "María", lastName: "Pérez González" });
   assert.equal(first.body.email, "maria@example.com");
   assert.equal(first.body.phone, "+584141234567");
+  assert.equal(first.body.documentNumber, "V-26053066");
   assert.deepEqual(second.body.fullName, first.body.fullName);
 });
 
 test("registration rejects incomplete names, invalid phones and unsupported sources", () => {
   const base = {
     email: "person@example.com",
+    documentNumber: "V-26053066",
     company: "",
     referralSource: "referred",
   };

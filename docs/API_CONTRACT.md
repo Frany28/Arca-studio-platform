@@ -77,7 +77,7 @@ Excepciones a la estructura mínima: rate limit devuelve además `retryAfter` y 
 | GET `/auth/me` | — | 200 `{user}` | Sesión; 401 UNAUTHENTICATED |
 | POST `/auth/logout` | Sin body | 204 sin cuerpo + cookie expirada; revoca la sesión actual (las demás siguen activas) | Pública; si PostgreSQL falla responde 5xx con la cookie ya expirada |
 | POST `/auth/sessions/revoke-others` | Sin body | 200 `{revokedCount}`; conserva la sesión actual | Sesión; 401 UNAUTHENTICATED, 429/503 (10 por hora por usuario) |
-| POST `/auth/registration/start` | `{fullName,email,phone,company?,referralSource}` | 202 M | Pública; 400, 409 EMAIL_ALREADY_EXISTS / PHONE_ALREADY_EXISTS |
+| POST `/auth/registration/start` | `{fullName,email,phone,documentNumber,company?,referralSource}` (`documentNumber`: C.I./RIF con prefijo V, E, J, G o P; se normaliza a `V-26053066`; 400 `VALIDATION_ERROR` en `body.documentNumber` si no es válido) | 202 M | Pública; 400, 409 EMAIL_ALREADY_EXISTS / PHONE_ALREADY_EXISTS |
 | POST `/auth/registration/resend` | `{email}` | 202 M | Pública; 404 REGISTRATION_NOT_FOUND |
 | POST `/auth/registration/verify` | `{token}` | 200 `{email,valid:true}` | Pública; 404 INVALID_REGISTRATION_TOKEN |
 | POST `/auth/registration/complete` | `{token,password,passwordConfirmation}` | 201 `{user}` + cookie | Pública; 400, 404 INVALID_REGISTRATION_TOKEN, 409 conflictos de correo/teléfono |

@@ -14,6 +14,28 @@ export function normalizeRegistrationPhone(value) {
   return digits.length === 10 ? `+58${digits}` : "";
 }
 
+/**
+ * Normaliza el C.I./RIF del registro a la forma `<prefijo>-<valor>` (por ejemplo `V-26053066`).
+ * V, E, J y G admiten de 6 a 10 dígitos (se ignoran puntos, guiones y espacios); P (pasaporte)
+ * admite de 5 a 20 caracteres alfanuméricos. Debe coincidir con el formulario del frontend y con
+ * `chk_user_registrations_document_number`.
+ *
+ * @param {unknown} value - Documento recibido, con o sin separadores.
+ * @returns {string} Documento normalizado o cadena vacía si no es válido.
+ */
+export function normalizeRegistrationDocumentNumber(value) {
+  const match = String(value ?? "").trim().toUpperCase().match(/^([VEJGP])[\s-]*(.+)$/);
+  if (!match) return "";
+  const [, prefix, rest] = match;
+  if (prefix === "P") {
+    const cleaned = rest.replace(/[\s.-]/g, "");
+    return /^[A-Z0-9]{5,20}$/.test(cleaned) ? `P-${cleaned}` : "";
+  }
+  if (!/^[\d.\s-]+$/.test(rest)) return "";
+  const digits = rest.replace(/\D/g, "");
+  return digits.length >= 6 && digits.length <= 10 ? `${prefix}-${digits}` : "";
+}
+
 const email = z.string().trim().pipe(z.email("Correo inválido.")).transform((value) => value.toLowerCase());
 const fullName = z.string().trim().min(3).max(300).transform((value, context) => {
   const parts = value.split(/\s+/).filter(Boolean);
@@ -31,6 +53,14 @@ const phone = z.string().transform((value, context) => {
   }
   return normalized;
 });
+const documentNumber = z.string().transform((value, context) => {
+  const normalized = normalizeRegistrationDocumentNumber(value);
+  if (!normalized) {
+    context.addIssue({ code: "custom", message: "C.I./RIF inválido." });
+    return z.NEVER;
+  }
+  return normalized;
+});
 const password = z.string().min(8).max(256).refine(
   (value) => /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value),
   "La contraseña debe incluir una mayúscula, un número y un carácter especial.",
@@ -41,6 +71,7 @@ export const startRegistrationSchema = z.object({
     fullName,
     email,
     phone,
+    documentNumber,
     company: z.string().trim().max(150).optional().transform((value) => value || null),
     referralSource: z.enum(["instagram", "referred", "whatsapp", "other"]),
   }),

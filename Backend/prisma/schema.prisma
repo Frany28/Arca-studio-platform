@@ -754,6 +754,9 @@ model user_registrations {
   email           String    @db.VarChar(150)
   phone           String    @unique(map: "user_registrations_phone_key") @db.VarChar(30)
   company_name    String?   @db.VarChar(150)
+  /// C.I./RIF normalizado (`V-26053066`); NULL en registros anteriores a 20261208120000_registration_document_number.
+  /// chk_user_registrations_document_number vive en la migración.
+  document_number String?   @db.VarChar(30)
   referral_source String    @db.VarChar(30)
   token_hash      String    @db.VarChar(64)
   expires_at      DateTime  @db.Timestamptz(6)

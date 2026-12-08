@@ -405,6 +405,32 @@ La transacción completa las categorías necesarias de los proyectos que ya tien
 
 Antes de una aplicación autorizada, comprobar `pnpm db:migrate:status`, respaldar y ensayar con PostgreSQL aislado. Aplicar primero la migración con `pnpm db:migrate:deploy` y verificar cuatro carpetas activas por fase activa de proyectos vigentes, cero vínculos entre proyectos y los mismos IDs de archivos y versiones históricos. Publicar después backend y frontend. Si la transacción falla, PostgreSQL revierte índices, estructura e inserciones. Tras una aplicación correcta, una reversión de código debe preservar los datos y mantenerse en ventana de mantenimiento mientras se revisa la compatibilidad de Seguimiento. No se aplicó en un entorno compartido.
 
+## 20261208120000_registration_document_number (C.I./RIF en «Crear cuenta»)
+
+**Aplicada en Supabase de desarrollo/staging el 08/12/2026 (~19:58 UTC)** con `pnpm db:migrate:deploy`, tras autorización expresa (solo esta migración). Destino: proyecto `iragryaxvrtucpbolcey`, pooler de sesión 5432; `migrate status` previo con **solo esta** pendiente (57 migraciones locales). **No se hizo un respaldo con `pg_dump`** (sin herramientas de PostgreSQL en el equipo); la operación es aditiva y transaccional, y antes se contaron 1 registro pendiente y 13 clientes. Después: columna `character varying(30)` NULL, CHECK validado, checksum registrado `6382b12f…3ec6` igual al SHA-256 del archivo, migración terminada sin reversión, `clients` con huella idéntica, los mismos 1 y 13 registros (el pendiente con `document_number` NULL) y sin privilegios `TRUNCATE` para `anon`, `authenticated` ni `service_role`. Falta publicar backend y frontend.
+
+Añade `user_registrations.document_number VARCHAR(30)` NULL y `chk_user_registrations_document_number` (`document_number IS NULL OR document_number ~ '^[VEJGP]-[A-Z0-9]{5,20}$'`). Aditiva: no modifica filas, triggers ni secuencias; los registros pendientes anteriores quedan con NULL. Fija `lock_timeout = 3s` y `statement_timeout = 60s` en su transacción. Checksum que registra Prisma (LF, fijado en `.gitattributes`): SHA-256 de `migration.sql`.
+
+El backend normaliza el documento (`normalizeRegistrationDocumentNumber`: V, E, J y G con 6–10 dígitos, P alfanumérico de 5–20), lo guarda en el registro pendiente y, al completar el registro, lo copia a `clients.document_number` (columna existente, sin cambios). No se impone unicidad: `clients.document_number` ya admite repetidos y puede venir de clientes creados desde cotizaciones. `POST /auth/registration/start` **exige** `documentNumber`.
+
+Orden seguro (la escritura remota requiere autorización expresa): respaldo verificado → `pnpm db:migrate:status` (solo esta pendiente) → `pnpm db:migrate:deploy` → verificar → publicar backend y frontend. El backend anterior funciona con la migración aplicada (sus `INSERT` nombran columnas y la nueva queda NULL; el CHECK acepta NULL). El backend nuevo la necesita: sin ella el inicio del registro falla con SQLSTATE `42703` (`DATABASE_SCHEMA_NOT_READY`, 503), por lo que debe aplicarse **antes** de publicarlo.
+
+Verificación posterior (solo lectura):
+
+```sql
+SELECT column_name, data_type, character_maximum_length, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'user_registrations' AND column_name = 'document_number';
+
+SELECT conname, convalidated, pg_get_constraintdef(oid)
+FROM pg_constraint WHERE conname = 'chk_user_registrations_document_number';
+
+SELECT migration_name, checksum, finished_at, rolled_back_at
+FROM public._prisma_migrations WHERE migration_name = '20261208120000_registration_document_number';
+```
+
+Reversión (solo con autorización; se pierden los documentos de registros pendientes): `ALTER TABLE public.user_registrations DROP CONSTRAINT chk_user_registrations_document_number, DROP COLUMN document_number;` y eliminar su fila de `_prisma_migrations`. Los `clients.document_number` ya copiados se conservan. Pruebas: `tests/registrationDocumentNumber.test.js` (normalización, esquema Zod, migración y repositorio).
+
 ## Flujo para un cambio nuevo
 
 1. Modificar `prisma/schema.prisma` para cambios que Prisma pueda representar.
