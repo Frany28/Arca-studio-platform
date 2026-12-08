@@ -431,11 +431,13 @@ FROM public._prisma_migrations WHERE migration_name = '20261208120000_registrati
 
 Reversión (solo con autorización; se pierden los documentos de registros pendientes): `ALTER TABLE public.user_registrations DROP CONSTRAINT chk_user_registrations_document_number, DROP COLUMN document_number;` y eliminar su fila de `_prisma_migrations`. Los `clients.document_number` ya copiados se conservan. Pruebas: `tests/registrationDocumentNumber.test.js` (normalización, esquema Zod, migración y repositorio).
 
-## 20261208180000_registration_phone_verification (verificación telefónica en «Crear cuenta»; pendiente de aplicar)
+## 20261208180000_registration_phone_verification (verificación telefónica en «Crear cuenta»)
+
+**Aplicada en Supabase de desarrollo/staging el 08/12/2026 (~21:59 UTC)** con `pnpm db:migrate:deploy`, tras autorización expresa (solo esta migración; 58/58 al día). Destino: proyecto `iragryaxvrtucpbolcey`, pooler de sesión 5432. Sin respaldo previo con `pg_dump` (sin binarios locales de PostgreSQL; operación aditiva y transaccional). Verificación posterior: las 5 columnas creadas, ambos `CHECK` validados (`true`), checksum registrado `e3f0a3cf…a13c` igual al SHA-256 del archivo, `finished=true`, `rolled_back=false`, 1 registro pendiente y 13 clientes intactos (misma huella de `clients`) y sin `TRUNCATE` para `anon`, `authenticated` ni `service_role`.
 
 Añade a `public.user_registrations` las columnas `verification_channel VARCHAR(20) NOT NULL DEFAULT 'email'`, `phone_code_hash VARCHAR(64)`, `phone_code_expires_at TIMESTAMPTZ(6)`, `phone_code_attempts INTEGER NOT NULL DEFAULT 0` y `phone_verified_at TIMESTAMPTZ(6)`, junto con `chk_user_registrations_verification_channel` (`email` o `whatsapp`) y `chk_user_registrations_phone_code_attempts` (`>= 0`). Aditiva: no modifica filas, triggers ni secuencias; fija `lock_timeout = 3s` y `statement_timeout = 60s` en su transacción; LF fijado en `.gitattributes`.
 
-El backend anterior sigue funcionando con la migración aplicada (sus `INSERT` nombran columnas y las nuevas toman `DEFAULT` o `NULL`). El backend nuevo necesita la migración **antes** de publicarse, porque `registrationRepository` lee y escribe estas columnas. **No se ha aplicado en Supabase**: requiere autorización expresa (`pnpm db:migrate:status` → `pnpm db:migrate:deploy`). Pruebas: `tests/registrationPhoneVerification.test.js`.
+El backend anterior sigue funcionando con la migración aplicada (sus `INSERT` nombran columnas y las nuevas toman `DEFAULT` o `NULL`). El backend nuevo necesita la migración **antes** de publicarse, porque `registrationRepository` lee y escribe estas columnas. Pruebas: `tests/registrationPhoneVerification.test.js`.
 
 ## Flujo para un cambio nuevo
 
