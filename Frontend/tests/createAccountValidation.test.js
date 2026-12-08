@@ -4,7 +4,9 @@ import test from "node:test";
 import {
   DEFAULT_DOCUMENT_PREFIX,
   DOCUMENT_PREFIX_OPTIONS,
+  formatDocumentInput,
   getCreateAccountErrors,
+  getDocumentPlaceholder,
   hasValidDocumentNumber,
   normalizeDocumentNumber,
 } from "../src/pages/auth/utils/createAccountValidation.js";
@@ -37,6 +39,19 @@ test("rechaza documentos numéricos inválidos o con prefijo desconocido", () =>
 test("acepta pasaportes alfanuméricos con prefijo P", () => {
   assert.equal(normalizeDocumentNumber("P", "ab-123456"), "P-AB123456");
   assert.equal(normalizeDocumentNumber("P", "1234"), "");
+});
+
+test("formatDocumentInput filtra caracteres inválidos y aplica el formato según el prefijo", () => {
+  assert.equal(formatDocumentInput("V", "26a053b066"), "26.053.066");
+  assert.equal(formatDocumentInput("E", "1234567"), "1.234.567");
+  assert.equal(formatDocumentInput("V", "1234567890123"), "1.234.567.890");
+  assert.equal(formatDocumentInput("J", "401234567"), "40123456-7");
+  assert.equal(formatDocumentInput("G", "20.000.123-4"), "20000123-4");
+  assert.equal(formatDocumentInput("J", "40123456"), "40123456");
+  assert.equal(formatDocumentInput("P", "ab-123.456!"), "AB123456");
+  assert.equal(getDocumentPlaceholder("V"), "26.053.066");
+  assert.equal(getDocumentPlaceholder("J"), "40123456-7");
+  assert.equal(getDocumentPlaceholder("P"), "AB123456");
 });
 
 test("getCreateAccountErrors exige un C.I./RIF válido junto al resto de campos obligatorios", () => {

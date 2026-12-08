@@ -14,6 +14,56 @@ export const DOCUMENT_PREFIX_OPTIONS = [
 export const DEFAULT_DOCUMENT_PREFIX = "V";
 
 const VALID_DOCUMENT_PREFIXES = new Set(DOCUMENT_PREFIX_OPTIONS.map((option) => option.id));
+const MAX_NUMERIC_DOCUMENT_DIGITS = 10;
+const MAX_PASSPORT_LENGTH = 20;
+const RIF_PREFIXES = new Set(["J", "G"]);
+
+/**
+ * Devuelve el placeholder correspondiente al tipo de documento seleccionado.
+ *
+ * @param {string} prefix - Prefijo del documento (V, E, J, G o P).
+ * @returns {string} Placeholder visual acorde al formato del prefijo.
+ */
+export function getDocumentPlaceholder(prefix) {
+  const normalizedPrefix = String(prefix ?? "").trim().toUpperCase();
+  if (RIF_PREFIXES.has(normalizedPrefix)) {
+    return "40123456-7";
+  }
+  if (normalizedPrefix === "P") {
+    return "AB123456";
+  }
+  return "26.053.066";
+}
+
+/**
+ * Filtra caracteres no permitidos y aplica el formato estándar del documento mientras el usuario escribe:
+ * - V/E: solo dígitos (máx. 10) formateados con puntos de miles (`26.053.066`).
+ * - J/G: solo dígitos (máx. 10) con guion automático de RIF tras el octavo dígito (`40123456-7`).
+ * - P: solo caracteres alfanuméricos en mayúsculas (máx. 20).
+ *
+ * @param {string} prefix - Prefijo del documento (V, E, J, G o P).
+ * @param {string} value - Valor actual o recién ingresado en el campo.
+ * @returns {string} Valor saneado y formateado para mostrar en el input.
+ */
+export function formatDocumentInput(prefix, value) {
+  const normalizedPrefix = String(prefix ?? "").trim().toUpperCase();
+  const raw = String(value ?? "");
+
+  if (normalizedPrefix === "P") {
+    return raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, MAX_PASSPORT_LENGTH);
+  }
+
+  const digits = raw.replace(/\D/g, "").slice(0, MAX_NUMERIC_DOCUMENT_DIGITS);
+  if (!digits) {
+    return "";
+  }
+
+  if (RIF_PREFIXES.has(normalizedPrefix)) {
+    return digits.length > 8 ? `${digits.slice(0, 8)}-${digits.slice(8)}` : digits;
+  }
+
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
 
 /**
  * Comprueba si el correo tiene una estructura básica válida.

@@ -13,7 +13,9 @@ import { useInvalidFieldFocus } from "../../hooks/useInvalidFieldFocus.js";
 import {
   DEFAULT_DOCUMENT_PREFIX,
   DOCUMENT_PREFIX_OPTIONS,
+  formatDocumentInput,
   getCreateAccountErrors,
+  getDocumentPlaceholder,
   normalizeDocumentNumber,
 } from "./utils/createAccountValidation.js";
 
@@ -247,7 +249,7 @@ function CreateAccount() {
               size="S"
               value={documentNumber}
               state={fieldErrors.documentNumber || fieldErrors["body.documentNumber"] ? "Error" : getInputState(documentNumber)}
-              placeholder="26.053.066"
+              placeholder={getDocumentPlaceholder(documentPrefix)}
               prefixOptions={DOCUMENT_PREFIX_OPTIONS}
               prefixValue={documentPrefix}
               prefixAriaLabel="Tipo de documento"
@@ -261,6 +263,7 @@ function CreateAccount() {
               className="w-full max-w-none"
               onPrefixChange={(option) => {
                 setDocumentPrefix(option.id);
+                setDocumentNumber((current) => formatDocumentInput(option.id, current));
                 setFieldErrors((current) => ({
                   ...current,
                   documentNumber: undefined,
@@ -268,7 +271,7 @@ function CreateAccount() {
                 }));
               }}
               onChange={(event) => {
-                setDocumentNumber(event.target.value);
+                setDocumentNumber(formatDocumentInput(documentPrefix, event.target.value));
                 setFieldErrors((current) => ({
                   ...current,
                   documentNumber: undefined,
