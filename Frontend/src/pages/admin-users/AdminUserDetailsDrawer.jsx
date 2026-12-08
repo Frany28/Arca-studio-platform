@@ -14,6 +14,7 @@ import SideOverlayDrawer from "../../components/ui/SideOverlayDrawer.jsx";
 import Tag from "../../components/ui/Tag/Tag.jsx";
 import TextArea from "../../components/ui/TextArea/TextArea.jsx";
 import { formatCalendarDate, formatHumanDate } from "../../utils/relativeTime.js";
+import { formatDocumentDisplay } from "../../utils/documentNumber.js";
 import EditAdminUserModal from "./EditAdminUserModal.jsx";
 
 function DetailField({ children, label }) {
@@ -198,7 +199,7 @@ function UserDetails({ user }) {
   const projects = Array.isArray(user.projects) ? user.projects : [];
   return <>
     <dl className="m-0 grid grid-cols-2 gap-[16px]"><DetailField label="Rol"><Badge label={user.role?.name || "Sin rol"} theme="Neutral" variation="Simple" size="S" /></DetailField><DetailField label="Fecha de creación">{formatCalendarDate(user.createdAt)}</DetailField></dl>
-    <dl className="m-0 flex flex-col gap-[24px]"><DetailField label="Nombre">{user.name || "Sin nombre"}</DetailField><DetailField label="Empresa">{user.companyName || "Sin empresa registrada"}</DetailField><DetailField label="C.I./RIF">{user.documentNumber || "Sin C.I./RIF registrado"}</DetailField><DetailField label="Correo">{user.email || "Sin correo registrado"}</DetailField><DetailField label="Teléfono">{user.phone || user.secondaryPhone || "Sin teléfono registrado"}</DetailField></dl>
+    <dl className="m-0 flex flex-col gap-[24px]"><DetailField label="Nombre">{user.name || "Sin nombre"}</DetailField><DetailField label="Empresa">{user.companyName || "Sin empresa registrada"}</DetailField><DetailField label="C.I. / RIF">{formatDocumentDisplay(user.documentNumber) || "Sin C.I./RIF registrado"}</DetailField><DetailField label="Correo">{user.email || "Sin correo registrado"}</DetailField><DetailField label="Teléfono">{user.phone || user.secondaryPhone || "Sin teléfono registrado"}</DetailField></dl>
     <div className="h-px w-full bg-[var(--color-neutral-200)]" aria-hidden="true" />
     <section className="flex flex-col gap-[8px]" aria-labelledby="admin-user-projects-title"><h3 id="admin-user-projects-title" className="text-heading-8 m-0 text-[var(--color-text-300)]">Proyectos</h3>{projects.length ? <div className="flex flex-wrap gap-[8px]">{projects.map((project) => <Tag key={project.id} label={project.name} size="S" avatar={false} checkbox={false} closeIcon={false} count={false} className="max-w-full" />)}</div> : <p className="text-heading-8 m-0 text-[var(--color-text-200)]">Sin proyectos asignados</p>}</section>
     <div className="h-px w-full bg-[var(--color-neutral-200)]" aria-hidden="true" />

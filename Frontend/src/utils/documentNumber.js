@@ -131,3 +131,15 @@ export function splitDocumentNumber(value) {
     number: formatDocumentInput(DEFAULT_DOCUMENT_PREFIX, raw),
   };
 }
+
+/**
+ * Formatea un documento almacenado para presentación en lectura (ej. `V-26053066` → `V 26.053.066`,
+ * `J-401234567` → `J 40123456-7`). Devuelve cadena vacía si no hay documento.
+ *
+ * @param {string|null|undefined} value - Documento almacenado.
+ * @returns {string} Documento formateado para lectura o cadena vacía.
+ */
+export function formatDocumentDisplay(value) {
+  const { prefix, number } = splitDocumentNumber(value);
+  return number ? `${prefix} ${number}` : "";
+}

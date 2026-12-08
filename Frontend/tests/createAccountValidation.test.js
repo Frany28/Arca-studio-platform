@@ -13,7 +13,7 @@ import {
   maskPhone,
   normalizeDocumentNumber,
 } from "../src/pages/auth/utils/createAccountValidation.js";
-import { splitDocumentNumber } from "../src/utils/documentNumber.js";
+import { formatDocumentDisplay, splitDocumentNumber } from "../src/utils/documentNumber.js";
 
 test("expone los prefijos de documento estándar con V por defecto", () => {
   assert.equal(DEFAULT_DOCUMENT_PREFIX, "V");
@@ -90,9 +90,12 @@ test("maskEmail, maskPhone y formatDisplayPhone formatean los métodos de contac
   assert.equal(formatDisplayPhone("", "+58"), "+58 000 000 0000");
 });
 
-test("splitDocumentNumber separa prefijo y número formateado para formularios de edición", () => {
+test("splitDocumentNumber y formatDocumentDisplay preparan documentos para edición y lectura", () => {
   assert.deepEqual(splitDocumentNumber("V-26053066"), { prefix: "V", number: "26.053.066" });
   assert.deepEqual(splitDocumentNumber("J-401234567"), { prefix: "J", number: "40123456-7" });
   assert.deepEqual(splitDocumentNumber("P-ab123456"), { prefix: "P", number: "AB123456" });
   assert.deepEqual(splitDocumentNumber(""), { prefix: "V", number: "" });
+  assert.equal(formatDocumentDisplay("V-26025026"), "V 26.025.026");
+  assert.equal(formatDocumentDisplay("J-401234567"), "J 40123456-7");
+  assert.equal(formatDocumentDisplay(""), "");
 });
