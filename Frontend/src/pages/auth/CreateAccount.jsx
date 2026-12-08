@@ -10,6 +10,12 @@ import Button from "../../components/ui/Button/Button.jsx";
 import HorizontalTabMenu from "../../components/ui/HorizontalTabMenu/HorizontalTabMenu.jsx";
 import Input from "../../components/ui/Input/Input.jsx";
 import { useInvalidFieldFocus } from "../../hooks/useInvalidFieldFocus.js";
+import {
+  DEFAULT_DOCUMENT_PREFIX,
+  DOCUMENT_PREFIX_OPTIONS,
+  getCreateAccountErrors,
+  normalizeDocumentNumber,
+} from "./utils/createAccountValidation.js";
 
 const referralItems = ["Instagram", "Referido", "WhatsApp", "Otro"];
 const referralValues = ["instagram", "referred", "whatsapp", "other"];
@@ -31,38 +37,12 @@ function getInputState(value) {
   return String(value ?? "").trim() ? "Filled" : "Default";
 }
 
-function isValidEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim());
-}
-
-function hasValidPhone(value) {
-  let digits = String(value).replace(/\D/g, "");
-  if (digits.startsWith("58")) digits = digits.slice(2);
-  if (digits.startsWith("0")) digits = digits.slice(1);
-  return digits.length === 10;
-}
-
-function getCreateAccountErrors({ email, fullName, phone }) {
-  const errors = {};
-  const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
-
-  if (nameParts.length < 2) {
-    errors["body.fullName"] = "Ingresa tu nombre y apellido.";
-  }
-  if (!isValidEmail(email)) {
-    errors.email = "Ingresa un correo electrónico válido.";
-  }
-  if (!hasValidPhone(phone)) {
-    errors.phone = "Ingresa un número de teléfono válido.";
-  }
-
-  return errors;
-}
-
 function CreateAccount() {
   const navigate = useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [documentPrefix, setDocumentPrefix] = useState(DEFAULT_DOCUMENT_PREFIX);
+  const [documentNumber, setDocumentNumber] = useState("");
   const [company, setCompany] = useState("");
   const [phone, setPhone] = useState("");
   const [referralIndex, setReferralIndex] = useState(0);
@@ -77,6 +57,8 @@ function CreateAccount() {
   const handleSubmit = async (event) => {
     event.preventDefault();
     const validationErrors = getCreateAccountErrors({
+      documentNumber,
+      documentPrefix,
       email,
       fullName,
       phone,
@@ -98,6 +80,7 @@ function CreateAccount() {
       await api.auth.startRegistration({
         fullName,
         email,
+        documentNumber: normalizeDocumentNumber(documentPrefix, documentNumber),
         company,
         phone,
         referralSource: referralValues[referralIndex],
@@ -106,6 +89,7 @@ function CreateAccount() {
     } catch (error) {
       const errors = { ...(error.fields || {}) };
       if (error.code === "EMAIL_ALREADY_EXISTS") errors.email = error.message;
+      if (error.code === "DOCUMENT_NUMBER_ALREADY_EXISTS") errors.documentNumber = error.message;
       if (error.code === "PHONE_ALREADY_EXISTS") errors.phone = error.message;
       setFieldErrors(errors);
       setToast({ id: Date.now(), title: "No pudimos continuar", description: error.message });
@@ -254,6 +238,42 @@ function CreateAccount() {
                   ...current,
                   email: undefined,
                   "body.email": undefined,
+                }));
+              }}
+            />
+
+            <Input
+              label="C.I./RIF"
+              type="Prefix select"
+              size="S"
+              value={documentNumber}
+              state={fieldErrors.documentNumber || fieldErrors["body.documentNumber"] ? "Error" : getInputState(documentNumber)}
+              placeholder="26.053.066"
+              prefixOptions={DOCUMENT_PREFIX_OPTIONS}
+              prefixValue={documentPrefix}
+              prefixAriaLabel="Tipo de documento"
+              showHint={Boolean(fieldErrors.documentNumber || fieldErrors["body.documentNumber"])}
+              hintText={fieldErrors.documentNumber || fieldErrors["body.documentNumber"]}
+              showLabelInfo={false}
+              required
+              showLeftIcon={false}
+              showRightIcon={false}
+              inputMode={documentPrefix === "P" ? "text" : "numeric"}
+              className="w-full max-w-none"
+              onPrefixChange={(option) => {
+                setDocumentPrefix(option.id);
+                setFieldErrors((current) => ({
+                  ...current,
+                  documentNumber: undefined,
+                  "body.documentNumber": undefined,
+                }));
+              }}
+              onChange={(event) => {
+                setDocumentNumber(event.target.value);
+                setFieldErrors((current) => ({
+                  ...current,
+                  documentNumber: undefined,
+                  "body.documentNumber": undefined,
                 }));
               }}
             />
