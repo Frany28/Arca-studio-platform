@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { ADMIN_USERS_PAGE_SIZE } from "../config/adminUsers.js";
 import { decodeCursor } from "../utils/pagination.js";
+import { normalizeRegistrationDocumentNumber } from "./registrationSchemas.js";
 
 const userCursor = z.string().optional().refine((value) => {
   if (!value) return true;
@@ -59,6 +60,27 @@ const editableEmail = z.union([
 const optionalPhone = z.string().max(40).optional().transform(normalizeOptionalPhone);
 
 /**
+ * Normaliza un C.I./RIF opcional para creación y edición de usuarios administrados.
+ * Devuelve null cuando el campo llega vacío y rechaza formatos inválidos en Zod.
+ *
+ * @param {unknown} value - Documento recibido en el cuerpo HTTP.
+ * @param {import("zod").RefinementCtx} context - Contexto de validación Zod.
+ * @returns {string|null} Documento normalizado (`V-26053066`) o null.
+ */
+function normalizeOptionalDocumentNumber(value, context) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const normalized = normalizeRegistrationDocumentNumber(raw);
+  if (!normalized) {
+    context.addIssue({ code: "custom", message: "Ingresa un C.I./RIF válido." });
+    return z.NEVER;
+  }
+  return normalized;
+}
+
+const optionalDocumentNumber = z.union([z.string().max(40), z.null()]).optional().transform(normalizeOptionalDocumentNumber);
+
+/**
  * Procesa el valor de optional csv lista para completar la responsabilidad asignada al módulo.
  * Se utiliza para normalizar entradas y construir contratos Zod reutilizables.
  *
@@ -90,6 +112,7 @@ export const adminUserListSchema = z.object({
 const adminUserMutationFields = {
   fullName,
   companyName: z.string().trim().max(150).optional().transform((value) => value || null),
+  documentNumber: optionalDocumentNumber,
   email: z.string().trim().pipe(z.email("Correo inválido.")).transform((value) => value.toLowerCase()),
   roleCode: z.string().trim().min(1).max(50).regex(/^[a-z0-9_-]+$/i),
   phone: optionalPhone,

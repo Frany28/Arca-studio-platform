@@ -12,9 +12,20 @@ import DropdownMenu from "../../components/ui/DropdownMenu/DropdownMenu.jsx";
 import Button from "../../components/ui/Button/Button.jsx";
 import PHONE_COUNTRY_OPTIONS from "../../components/ui/Input/phoneCountryOptions.js";
 import { PASSWORD_REQUIREMENT_RULES } from "../../components/ui/Input/inputConfig.js";
+import {
+  DEFAULT_DOCUMENT_PREFIX,
+  DOCUMENT_PREFIX_OPTIONS,
+  formatDocumentInput,
+  getDocumentPlaceholder,
+  hasValidDocumentNumber,
+  normalizeDocumentNumber,
+  splitDocumentNumber,
+} from "../../utils/documentNumber.js";
 
 const INITIAL_VALUES = {
   companyName: "",
+  documentNumber: "",
+  documentPrefix: DEFAULT_DOCUMENT_PREFIX,
   email: "",
   fullName: "",
   phone: "",
@@ -53,10 +64,13 @@ function splitPhone(value) {
 function getInitialValues(user, roles) {
   const phone = splitPhone(user?.phone);
   const secondaryPhone = splitPhone(user?.secondaryPhone);
+  const document = splitDocumentNumber(user?.documentNumber);
 
   return {
     ...INITIAL_VALUES,
     companyName: user?.companyName || "",
+    documentNumber: document.number,
+    documentPrefix: document.prefix,
     email: user?.email || "",
     fullName: user?.name || "",
     phone: phone.number,
@@ -79,11 +93,15 @@ function getInitialValues(user, roles) {
  * @param {{pending?: boolean, singleNameAllowed?: boolean}} [rules] - Reglas de la cuenta editada.
  * @returns {Record<string, string>} Errores por campo.
  */
-function validate(values, { pending = false, singleNameAllowed = false } = {}) {
+function validate(values, { editing = false, pending = false, singleNameAllowed = false } = {}) {
   const errors = {};
   const nameWords = values.fullName.trim().split(/\s+/).filter(Boolean).length;
   if (nameWords < (pending || singleNameAllowed ? 1 : 2)) {
     errors.fullName = pending || singleNameAllowed ? "Ingresa el nombre." : "Ingresa nombre y apellido.";
+  }
+  const hasDocumentInput = Boolean(String(values.documentNumber || "").trim());
+  if ((!editing || hasDocumentInput) && !hasValidDocumentNumber(values.documentPrefix, values.documentNumber)) {
+    errors.documentNumber = "Ingresa un C.I./RIF válido.";
   }
   const email = values.email.trim();
   if ((email || !pending || values.status !== "pending") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -141,7 +159,7 @@ function SelectField({ error, items, label, onSelect, selectedItemId }) {
 function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = [], user = null }) {
   const editing = mode === "edit";
   const pending = editing && user?.status === "pending";
-  const rules = { pending, singleNameAllowed: editing && !String(user?.name || "").trim().includes(" ") };
+  const rules = { editing, pending, singleNameAllowed: editing && !String(user?.name || "").trim().includes(" ") };
   const [values, setValues] = useState(() => getInitialValues(user, roles));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
@@ -174,6 +192,7 @@ function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = 
 
   const buildPayload = () => ({
     companyName: values.companyName.trim() || undefined,
+    documentNumber: normalizeDocumentNumber(values.documentPrefix, values.documentNumber) || undefined,
     email: values.email.trim().toLowerCase(),
     fullName: values.fullName.trim(),
     phone: values.phone ? `${values.phonePrefix}${values.phone}` : undefined,
@@ -302,6 +321,40 @@ function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = 
                 <div className="grid grid-cols-1 gap-[16px] border-b border-[var(--color-neutral-200)] pb-[16px] sm:grid-cols-2 sm:gap-[24px]">
                   <Input {...textInputProps("fullName")} label="Nombre" placeholder="John Doe" required showLabel showLabelInfo={false} showLeftIcon leftIcon={<User size="20" color="currentColor" />} showRightIcon={false} className="max-w-none" autoComplete="name" />
                   <Input {...textInputProps("companyName")} label="Empresa" placeholder="Next C.A." required={false} showLabel showLabelInfo={false} showLeftIcon leftIcon={<Buildings size="20" color="currentColor" />} showRightIcon={false} showHint={Boolean(errors.companyName)} className="max-w-none" autoComplete="organization" />
+                </div>
+
+                <div className="grid grid-cols-1 gap-[16px] border-b border-[var(--color-neutral-200)] py-[16px] sm:grid-cols-2 sm:gap-[24px]">
+                  <Input
+                    label="C.I./RIF"
+                    type="Prefix select"
+                    size="S"
+                    value={values.documentNumber}
+                    state={errors.documentNumber ? "Error" : String(values.documentNumber).trim() ? "Filled" : "Default"}
+                    placeholder={getDocumentPlaceholder(values.documentPrefix)}
+                    prefixOptions={DOCUMENT_PREFIX_OPTIONS}
+                    prefixValue={values.documentPrefix}
+                    prefixAriaLabel="Tipo de documento"
+                    showHint={Boolean(errors.documentNumber)}
+                    hintText={errors.documentNumber}
+                    showLabel
+                    showLabelInfo={false}
+                    required={!editing}
+                    showLeftIcon={false}
+                    showRightIcon={false}
+                    inputMode={values.documentPrefix === "P" ? "text" : "numeric"}
+                    className="max-w-none"
+                    onPrefixChange={(option) => {
+                      setValues((current) => ({
+                        ...current,
+                        documentPrefix: option.id,
+                        documentNumber: formatDocumentInput(option.id, current.documentNumber),
+                      }));
+                      setErrors((current) => ({ ...current, documentNumber: "" }));
+                      setSubmitError("");
+                    }}
+                    onChange={(event) => updateValue("documentNumber", formatDocumentInput(values.documentPrefix, event.target.value))}
+                    onBlur={() => validateField("documentNumber")}
+                  />
                 </div>
 
                 <div className="grid grid-cols-1 gap-[16px] border-b border-[var(--color-neutral-200)] py-[16px] sm:grid-cols-2 sm:gap-[24px]">

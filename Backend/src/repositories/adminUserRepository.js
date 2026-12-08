@@ -111,6 +111,7 @@ export async function findAdminUserAccessRecord(userId) {
  * @param {object} options - Opciones agrupadas necesarias para ejecutar la operación.
  * @param {number|null} [options.actorUserId] - Administrador que edita; responsable en la auditoría al salir de `pending`.
  * @param {string} options.companyName - Valor de `options.companyName` requerido por esta operación.
+ * @param {string|null} [options.documentNumber=null] - C.I./RIF normalizado del usuario.
  * @param {string} options.email - Valor de `options.email` requerido por esta operación.
  * @param {string} options.firstName - Valor de `options.firstName` requerido por esta operación.
  * @param {string} options.lastName - Valor de `options.lastName` requerido por esta operación.
@@ -128,6 +129,7 @@ export async function findAdminUserAccessRecord(userId) {
 export async function updateAdminUserRecord({
   actorUserId = null,
   companyName,
+  documentNumber = null,
   email,
   firstName,
   lastName,
@@ -173,23 +175,23 @@ export async function updateAdminUserRecord({
       const clientResult = await client.query(
         `
           update public.clients
-          set name = $2, company_name = $3, email = $4, phone = $5,
-            status = $6::public.client_status, updated_at = now()
+          set name = $2, company_name = $3, document_number = $4, email = $5, phone = $6,
+            status = $7::public.client_status, updated_at = now()
           where id = $1 and deleted_at is null
           returning id
         `,
-        [clientId, `${firstName} ${lastName}`.trim(), companyName, email, phone, toClientStatus(status)],
+        [clientId, `${firstName} ${lastName}`.trim(), companyName, documentNumber, email, phone, toClientStatus(status)],
       );
       clientId = clientResult.rows[0]?.id || null;
     }
     if (role.code === "client" && !clientId) {
       const clientResult = await client.query(
         `
-          insert into public.clients (name, company_name, email, phone, status)
-          values ($1, $2, $3, $4, $5::public.client_status)
+          insert into public.clients (name, company_name, document_number, email, phone, status)
+          values ($1, $2, $3, $4, $5, $6::public.client_status)
           returning id
         `,
-        [`${firstName} ${lastName}`.trim(), companyName, email, phone, toClientStatus(status)],
+        [`${firstName} ${lastName}`.trim(), companyName, documentNumber, email, phone, toClientStatus(status)],
       );
       clientId = clientResult.rows[0].id;
     }
@@ -200,13 +202,14 @@ export async function updateAdminUserRecord({
         set client_id = $2, role_id = $3, email = $4, first_name = $5,
           last_name = $6, phone = $7, secondary_phone = $8,
           company_name = $9, status = $10::public.user_status,
-          password_hash = coalesce($11, u.password_hash), updated_at = now()
+          password_hash = coalesce($11, u.password_hash),
+          document_number = $12, updated_at = now()
         where u.id = $1 and u.deleted_at is null
         returning u.id, u.email, u.first_name, u.last_name, u.status,
           (u.profile_photo_url is not null and btrim(u.profile_photo_url) <> '') as has_profile_photo,
           u.last_login_at, u.created_at
       `,
-      [userId, clientId, role.id, email, firstName, lastName, phone, secondaryPhone, companyName, status, passwordHash],
+      [userId, clientId, role.id, email, firstName, lastName, phone, secondaryPhone, companyName, status, passwordHash, documentNumber],
     );
     const revocationReason = resolveAdminEditRevocationReason({
       current,
@@ -253,6 +256,7 @@ export async function updateAdminUserRecord({
  *
  * @param {object} options - Opciones agrupadas necesarias para ejecutar la operación.
  * @param {string} options.companyName - Valor de `options.companyName` requerido por esta operación.
+ * @param {string|null} [options.documentNumber=null] - C.I./RIF normalizado del usuario.
  * @param {string} options.email - Valor de `options.email` requerido por esta operación.
  * @param {string} options.firstName - Valor de `options.firstName` requerido por esta operación.
  * @param {string} options.lastName - Valor de `options.lastName` requerido por esta operación.
@@ -266,6 +270,7 @@ export async function updateAdminUserRecord({
  */
 export async function createAdminUserRecord({
   companyName,
+  documentNumber = null,
   email,
   firstName,
   lastName,
@@ -292,13 +297,14 @@ export async function createAdminUserRecord({
     if (role.code === "client") {
       const clientResult = await client.query(
         `
-          insert into public.clients (name, company_name, email, phone, status)
-          values ($1, $2, $3, $4, $5::public.client_status)
+          insert into public.clients (name, company_name, document_number, email, phone, status)
+          values ($1, $2, $3, $4, $5, $6::public.client_status)
           returning id
         `,
         [
           `${firstName} ${lastName}`,
           companyName,
+          documentNumber,
           email,
           phone,
           status === "active" ? "active" : "inactive",
@@ -311,12 +317,12 @@ export async function createAdminUserRecord({
       `
         insert into public.users (
           client_id, role_id, email, first_name, last_name, password_hash,
-          phone, secondary_phone, company_name, status
-        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          phone, secondary_phone, company_name, document_number, status
+        ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         returning id, email, first_name, last_name, phone, secondary_phone,
-          company_name, status, created_at
+          company_name, document_number, status, created_at
       `,
-      [clientId, role.id, email, firstName, lastName, passwordHash, phone, secondaryPhone, companyName, status],
+      [clientId, role.id, email, firstName, lastName, passwordHash, phone, secondaryPhone, companyName, documentNumber, status],
     );
     await client.query("commit");
     return { ...userResult.rows[0], client_id: clientId, role_code: role.code, role_name: role.name };
@@ -481,6 +487,7 @@ export async function findAdminUserDetails({ actorUserId, userId }) {
         u.phone,
         u.secondary_phone,
         coalesce(u.company_name, c.company_name) as company_name,
+        coalesce(u.document_number, c.document_number) as document_number,
         u.status,
         u.created_at,
         r.code as role_code,

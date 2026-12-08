@@ -179,6 +179,7 @@ test("admin user details validate identifiers and expose real related data", () 
     status: "active",
     created_at: "2026-03-22T12:00:00.000Z",
     company_name: "Nextj",
+    document_number: "V-26053066",
     phone: "+14441234567",
     secondary_phone: null,
     notes: [{ id: "7", content: "Cliente referido.", created_at: "2026-08-30T12:00:00.000Z", updated_at: "2026-08-30T12:00:00.000Z" }],
@@ -194,12 +195,53 @@ test("admin user details validate identifiers and expose real related data", () 
     lastLoginAt: null,
     createdAt: "2026-03-22T12:00:00.000Z",
     companyName: "Nextj",
+    documentNumber: "V-26053066",
     phone: "+14441234567",
     secondaryPhone: null,
     notes: [{ id: 7, content: "Cliente referido.", createdAt: "2026-08-30T12:00:00.000Z", updatedAt: "2026-08-30T12:00:00.000Z" }],
     notesTotal: 1,
     projects: [{ id: 9, name: "Torre Empresarial Nextj" }],
   });
+});
+
+test("admin user create/update normalize optional C.I./RIF and reject invalid formats", () => {
+  const base = {
+    fullName: "Ana Pérez",
+    email: "ana@example.com",
+    roleCode: "client",
+    status: "active",
+  };
+  const created = adminUserCreateSchema.parse({ body: { ...base, documentNumber: "V-26.053.066" } });
+  assert.equal(created.body.documentNumber, "V-26053066");
+
+  const updated = adminUserUpdateSchema.parse({
+    params: { userId: "42" },
+    body: { ...base, documentNumber: "J-40123456-7" },
+  });
+  assert.equal(updated.body.documentNumber, "J-401234567");
+
+  const emptyDoc = adminUserUpdateSchema.parse({
+    params: { userId: "42" },
+    body: { ...base, documentNumber: "" },
+  });
+  assert.equal(emptyDoc.body.documentNumber, null);
+
+  assert.equal(
+    adminUserCreateSchema.safeParse({ body: { ...base, documentNumber: "V-12" } }).success,
+    false,
+  );
+  assert.equal(
+    adminUserUpdateSchema.safeParse({ params: { userId: "42" }, body: { ...base, documentNumber: "X-26053066" } }).success,
+    false,
+  );
+
+  const migration = readFileSync(
+    new URL("../prisma/migrations/20261208190000_user_document_number/migration.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(migration, /ALTER TABLE public\.users ADD COLUMN document_number VARCHAR\(30\);/);
+  assert.match(migration, /chk_users_document_number/);
+  assert.match(migration, /idx_users_document_number/);
 });
 
 test("admin user notes validate private, bounded and paginated content", () => {

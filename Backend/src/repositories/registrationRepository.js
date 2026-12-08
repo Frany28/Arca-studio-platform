@@ -317,8 +317,8 @@ export async function completePendingRegistration({ email, tokenHash, passwordHa
     );
     const userResult = await client.query(
       `
-        insert into public.users (client_id, role_id, email, first_name, last_name, password_hash, phone)
-        values ($1, $2, $3, $4, $5, $6, $7)
+        insert into public.users (client_id, role_id, email, first_name, last_name, password_hash, phone, document_number)
+        values ($1, $2, $3, $4, $5, $6, $7, $8)
         returning id
       `,
       [
@@ -329,6 +329,7 @@ export async function completePendingRegistration({ email, tokenHash, passwordHa
         pending.last_name,
         passwordHash,
         pending.phone,
+        pending.document_number,
       ],
     );
     await client.query(`update public.user_registrations set used_at = now(), updated_at = now() where id = $1`, [pending.id]);

@@ -439,6 +439,12 @@ Añade a `public.user_registrations` las columnas `verification_channel VARCHAR(
 
 El backend anterior sigue funcionando con la migración aplicada (sus `INSERT` nombran columnas y las nuevas toman `DEFAULT` o `NULL`). El backend nuevo necesita la migración **antes** de publicarse, porque `registrationRepository` lee y escribe estas columnas. Pruebas: `tests/registrationPhoneVerification.test.js`.
 
+## 20261208190000_user_document_number (C.I./RIF en usuarios administrados; pendiente de aplicar)
+
+Añade `public.users.document_number VARCHAR(30)` NULL, `chk_users_document_number` (`document_number IS NULL OR document_number ~ '^[VEJGP]-[A-Z0-9]{5,20}$'`) y el índice parcial `idx_users_document_number` (`WHERE document_number IS NOT NULL AND deleted_at IS NULL`). Aditiva: no modifica filas ni triggers; fija `lock_timeout = 3s` y `statement_timeout = 60s`; LF fijado en `.gitattributes`.
+
+El backend anterior sigue funcionando con la migración aplicada. El backend nuevo lee y escribe `users.document_number` en `/admin/users` (creación, edición y detalles, sincronizado con `clients.document_number` cuando el rol es cliente) y al completar registros en `registrationRepository`, por lo que debe aplicarse **antes** de publicar el backend nuevo. **No se ha aplicado en Supabase**: requiere autorización expresa (`pnpm db:migrate:status` → `pnpm db:migrate:deploy`). Pruebas: `tests/adminUsers.test.js`.
+
 ## Flujo para un cambio nuevo
 
 1. Modificar `prisma/schema.prisma` para cambios que Prisma pueda representar.

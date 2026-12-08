@@ -11,3 +11,4 @@ Backend/prisma/migrations/20261124120000_quote_version_restorations/migration.sq
 Backend/prisma/migrations/20261126120000_project_files_folder_title_unique/migration.sql text eol=lf
 Backend/prisma/migrations/20261208120000_registration_document_number/migration.sql text eol=lf
 Backend/prisma/migrations/20261208180000_registration_phone_verification/migration.sql text eol=lf
+Backend/prisma/migrations/20261208190000_user_document_number/migration.sql text eol=lf

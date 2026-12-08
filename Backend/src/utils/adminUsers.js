@@ -32,6 +32,7 @@ export function mapAdminUserDetails(row = {}) {
   return {
     ...mapAdminUser(row),
     companyName: row.company_name || null,
+    documentNumber: row.document_number || null,
     phone: row.phone || null,
     secondaryPhone: row.secondary_phone || null,
     notes: (Array.isArray(row.notes) ? row.notes : []).map(mapAdminUserNote),
