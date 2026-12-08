@@ -22,9 +22,11 @@ export const authApi = {
    * @param {string} params.email - Correo del registro.
    * @returns {Promise<Object|null>} Respuesta JSON del backend o null.
    */
-  resendRegistration({ email }) {
+  resendRegistration({ email, verificationChannel }) {
     return apiRequest("/auth/registration/resend", {
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(
+        verificationChannel ? { email, verificationChannel } : { email },
+      ),
       method: "POST",
     });
   },
@@ -39,6 +41,21 @@ export const authApi = {
   verifyRegistration({ token }) {
     return apiRequest("/auth/registration/verify", {
       body: JSON.stringify({ token }),
+      method: "POST",
+    });
+  },
+
+  /**
+   * Valida el código telefónico de seis dígitos y obtiene el token para crear contraseña.
+   *
+   * @param {Object} params - Datos de verificación telefónica.
+   * @param {string} params.email - Correo del registro pendiente.
+   * @param {string} params.code - Código de seis dígitos.
+   * @returns {Promise<{ email: string, token: string, valid: boolean }|null>} Token de registro.
+   */
+  verifyRegistrationPhone({ email, code }) {
+    return apiRequest("/auth/registration/verify-phone", {
+      body: JSON.stringify({ email, code }),
       method: "POST",
     });
   },

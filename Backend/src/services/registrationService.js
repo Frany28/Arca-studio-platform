@@ -1,13 +1,17 @@
 import bcrypt from "bcrypt";
 
 import { authConfig } from "../config/auth.js";
-import { ConflictError, NotFoundError } from "../errors/appError.js";
+import { allowsRegistrationWhatsappTestMode } from "../config/registrationWhatsappVerification.js";
+import { AppError, ConflictError, NotFoundError } from "../errors/appError.js";
 import { findActiveUserById } from "../repositories/userRepository.js";
 import {
   completePendingRegistration,
+  findPendingPhoneVerificationByEmail,
   findPendingRegistrationByEmail,
   findRegistrationUserConflict,
   findValidPendingRegistration,
+  incrementPendingPhoneCodeAttempts,
+  markPendingPhoneVerified,
   refreshPendingRegistration,
   upsertPendingRegistration,
 } from "../repositories/registrationRepository.js";
@@ -18,6 +22,12 @@ import {
   hashRegistrationToken,
   sendRegistrationEmail,
 } from "./registrationEmailService.js";
+import {
+  createRegistrationPhoneCodePayload,
+  MAX_PHONE_VERIFICATION_ATTEMPTS,
+  matchesRegistrationPhoneCode,
+  sendRegistrationWhatsappCode,
+} from "./registrationWhatsappService.js";
 
 /**
  * Procesa el valor de conflict error para completar la responsabilidad asignada al módulo.
@@ -71,12 +81,17 @@ async function assertNoUserConflict({ email, phone }) {
  */
 export async function startRegistration(payload) {
   await assertNoUserConflict(payload);
+  const verificationChannel = payload.verificationChannel === "whatsapp" ? "whatsapp" : "email";
   const mail = createRegistrationEmailPayload(payload.email);
+  const phoneCode = verificationChannel === "whatsapp" ? createRegistrationPhoneCodePayload() : null;
   try {
     await upsertPendingRegistration({
       ...payload,
       firstName: payload.fullName.firstName,
       lastName: payload.fullName.lastName,
+      verificationChannel,
+      phoneCodeHash: phoneCode?.codeHash || null,
+      phoneCodeExpiresAt: phoneCode?.expiresAt || null,
       tokenHash: mail.tokenHash,
       expiresAt: mail.expiresAt,
     });
@@ -84,25 +99,96 @@ export async function startRegistration(payload) {
     if (error?.constraint === "user_registrations_phone_key") throw conflictError("PHONE_ALREADY_EXISTS");
     throw error;
   }
+  if (verificationChannel === "whatsapp") {
+    const delivery = await sendRegistrationWhatsappCode({ phone: payload.phone, code: phoneCode.code });
+    return {
+      message: "Enviamos un código de verificación por WhatsApp a tu número telefónico.",
+      verification: { channel: "whatsapp", mode: delivery.mode },
+    };
+  }
   await sendRegistrationEmail({ email: payload.email, registrationUrl: mail.registrationUrl });
   return { message: "Enviamos un enlace de verificación a tu correo electrónico." };
 }
 
 /**
- * Reenvía el valor de registro generando credenciales temporales nuevas cuando corresponde.
- * Aplica las reglas de negocio y coordina las dependencias necesarias para la operación.
+ * Reenvía las credenciales de verificación del registro pendiente según el canal solicitado.
+ * Regenera el token y, para WhatsApp, un nuevo código telefónico reiniciando los intentos.
  *
- * @param {string} email - Valor de `email` requerido por esta operación.
- * @returns {Promise<object>} Resultado producido por la operación.
- * @throws {Error} Cuando una validación o dependencia impide completar la operación.
+ * @param {string|{ email: string, verificationChannel?: "email"|"whatsapp" }} input - Correo o parámetros de reenvío.
+ * @returns {Promise<object>} Mensaje de confirmación y metadatos de verificación cuando aplica.
+ * @throws {NotFoundError} REGISTRATION_NOT_FOUND cuando no existe un registro pendiente.
  */
-export async function resendRegistration(email) {
+export async function resendRegistration(input) {
+  const email = typeof input === "string" ? input : input?.email;
+  const requestedChannel = typeof input === "string" ? undefined : input?.verificationChannel;
   const pending = await findPendingRegistrationByEmail(email);
   if (!pending) throw new NotFoundError("REGISTRATION_NOT_FOUND", "No encontramos un registro pendiente para este correo.");
+  const verificationChannel = requestedChannel || pending.verification_channel || "email";
   const mail = createRegistrationEmailPayload(pending.email);
-  await refreshPendingRegistration({ email, tokenHash: mail.tokenHash, expiresAt: mail.expiresAt });
+  const phoneCode = verificationChannel === "whatsapp" ? createRegistrationPhoneCodePayload() : null;
+  await refreshPendingRegistration({
+    email,
+    tokenHash: mail.tokenHash,
+    expiresAt: mail.expiresAt,
+    verificationChannel,
+    phoneCodeHash: phoneCode?.codeHash || null,
+    phoneCodeExpiresAt: phoneCode?.expiresAt || null,
+  });
+  if (verificationChannel === "whatsapp") {
+    const delivery = await sendRegistrationWhatsappCode({ phone: pending.phone, code: phoneCode.code });
+    return {
+      message: "Enviamos un nuevo código de verificación por WhatsApp.",
+      verification: { channel: "whatsapp", mode: delivery.mode },
+    };
+  }
   await sendRegistrationEmail({ email: pending.email, registrationUrl: mail.registrationUrl });
   return { message: "Enviamos un nuevo enlace de verificación." };
+}
+
+/**
+ * Valida el código telefónico de seis dígitos de un registro pendiente y emite el token
+ * de registro necesario para continuar automáticamente a la creación de contraseña.
+ *
+ * @param {object} options - Correo y código de verificación ingresados.
+ * @param {string} options.email - Correo asociado al registro pendiente.
+ * @param {string} options.code - Código numérico de seis dígitos.
+ * @returns {Promise<{ email: string, token: string, valid: true }>} Token firmado para `/crear-contrasena`.
+ * @throws {AppError} INVALID_VERIFICATION_CODE (400/404) o VERIFICATION_CODE_ATTEMPTS_EXCEEDED (429).
+ */
+export async function verifyRegistrationPhone({ email, code }) {
+  const pending = await findPendingPhoneVerificationByEmail(email);
+  const codeExpired = !pending?.phone_code_expires_at
+    || new Date(pending.phone_code_expires_at).getTime() <= Date.now();
+  if (!pending || codeExpired) {
+    throw new NotFoundError("INVALID_VERIFICATION_CODE", "El código de verificación no es válido o expiró.");
+  }
+  if (Number(pending.phone_code_attempts || 0) >= MAX_PHONE_VERIFICATION_ATTEMPTS) {
+    throw new AppError({
+      code: "VERIFICATION_CODE_ATTEMPTS_EXCEEDED",
+      message: "Superaste el máximo de intentos. Solicita un nuevo código.",
+      status: 429,
+    });
+  }
+  const codeMatches = allowsRegistrationWhatsappTestMode()
+    || matchesRegistrationPhoneCode(code, pending.phone_code_hash);
+  if (!codeMatches) {
+    await incrementPendingPhoneCodeAttempts(pending.id);
+    throw new AppError({
+      code: "INVALID_VERIFICATION_CODE",
+      message: "El código de verificación es incorrecto.",
+      status: 400,
+    });
+  }
+  const mail = createRegistrationEmailPayload(pending.email);
+  const updated = await markPendingPhoneVerified({
+    id: pending.id,
+    tokenHash: mail.tokenHash,
+    expiresAt: mail.expiresAt,
+  });
+  if (!updated) {
+    throw new NotFoundError("INVALID_VERIFICATION_CODE", "El código de verificación no es válido o expiró.");
+  }
+  return { email: pending.email, token: mail.token, valid: true };
 }
 
 /**

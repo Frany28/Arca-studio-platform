@@ -29,6 +29,7 @@ function VerifyPhoneStep({
   phonePrefix = "+58",
   code,
   codeError = "",
+  isVerifying = false,
   isResending = false,
   onCodeChange,
   onSubmitCode,
@@ -40,7 +41,7 @@ function VerifyPhoneStep({
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    onSubmitCode?.();
+    onSubmitCode?.(code);
   };
 
   return (
@@ -112,10 +113,14 @@ function VerifyPhoneStep({
             pattern="[0-9]*"
             maxLength={6}
             autoComplete="one-time-code"
+            disabled={isVerifying}
             className="w-full max-w-none"
             onChange={(event) => {
               const sanitized = event.target.value.replace(/\D/g, "").slice(0, 6);
               onCodeChange?.(sanitized);
+              if (sanitized.length === 6) {
+                onSubmitCode?.(sanitized);
+              }
             }}
           />
 
@@ -128,7 +133,7 @@ function VerifyPhoneStep({
               showLeftIcon={false}
               showRightIcon={false}
               className="w-full sm:flex-1"
-              disabled={isResending}
+              disabled={isResending || isVerifying}
               onClick={onResendCode}
             >
               {isResending ? "Reenviando..." : "Reenviar código"}
@@ -141,6 +146,7 @@ function VerifyPhoneStep({
               showLeftIcon={false}
               showRightIcon={false}
               className="w-full sm:flex-1"
+              disabled={isVerifying}
               onClick={onUseAnotherMethod}
             >
               Usar otro método
@@ -155,6 +161,7 @@ function VerifyPhoneStep({
             showLeftIcon={false}
             showRightIcon={false}
             className="h-[41px] w-full !bg-transparent !text-[var(--color-text-300)] hover:!bg-transparent hover:!text-[var(--color-text-50)]"
+            disabled={isVerifying}
             onClick={onChangePhoneNumber}
           >
             Cambiar número de teléfono

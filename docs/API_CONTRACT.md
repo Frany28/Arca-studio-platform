@@ -77,9 +77,10 @@ Excepciones a la estructura mínima: rate limit devuelve además `retryAfter` y 
 | GET `/auth/me` | — | 200 `{user}` | Sesión; 401 UNAUTHENTICATED |
 | POST `/auth/logout` | Sin body | 204 sin cuerpo + cookie expirada; revoca la sesión actual (las demás siguen activas) | Pública; si PostgreSQL falla responde 5xx con la cookie ya expirada |
 | POST `/auth/sessions/revoke-others` | Sin body | 200 `{revokedCount}`; conserva la sesión actual | Sesión; 401 UNAUTHENTICATED, 429/503 (10 por hora por usuario) |
-| POST `/auth/registration/start` | `{fullName,email,phone,documentNumber,company?,referralSource}` (`documentNumber`: C.I./RIF con prefijo V, E, J, G o P; se normaliza a `V-26053066`; 400 `VALIDATION_ERROR` en `body.documentNumber` si no es válido) | 202 M | Pública; 400, 409 EMAIL_ALREADY_EXISTS / PHONE_ALREADY_EXISTS |
-| POST `/auth/registration/resend` | `{email}` | 202 M | Pública; 404 REGISTRATION_NOT_FOUND |
+| POST `/auth/registration/start` | `{fullName,email,phone,documentNumber,company?,referralSource,verificationChannel?}` (`documentNumber`: C.I./RIF con prefijo V, E, J, G o P; `verificationChannel`: `email\|whatsapp`, por defecto `email`) | 202 M (`+ verification` en `whatsapp`) | Pública; 400, 409 EMAIL_ALREADY_EXISTS / PHONE_ALREADY_EXISTS, 503 WHATSAPP_SERVICE_NOT_CONFIGURED |
+| POST `/auth/registration/resend` | `{email,verificationChannel?}` (`email\|whatsapp`, por defecto `email`) | 202 M (`+ verification` en `whatsapp`) | Pública; 404 REGISTRATION_NOT_FOUND, 503 WHATSAPP_SERVICE_NOT_CONFIGURED |
 | POST `/auth/registration/verify` | `{token}` | 200 `{email,valid:true}` | Pública; 404 INVALID_REGISTRATION_TOKEN |
+| POST `/auth/registration/verify-phone` | `{email,code}` (`code`: 6 dígitos numéricos) | 200 `{email,token,valid:true}` | Pública; 400/404 INVALID_VERIFICATION_CODE, 429 VERIFICATION_CODE_ATTEMPTS_EXCEEDED |
 | POST `/auth/registration/complete` | `{token,password,passwordConfirmation}` | 201 `{user}` + cookie | Pública; 400, 404 INVALID_REGISTRATION_TOKEN, 409 conflictos de correo/teléfono |
 | POST `/auth/activation/verify` | `{token}` | 200 `{valid:true}` sin consumir el enlace | Pública (límite de recuperación); 400 VALIDATION_ERROR / INVALID_ACTIVATION_TOKEN (usado, vencido, otro propósito o correo cambiado) |
 | POST `/auth/activation/complete` | `{token,password}` (8–72, mayúscula, número y carácter especial) | 200 M; activa la cuenta pendiente, sin crear sesión | Pública (límite de recuperación); 400 VALIDATION_ERROR / INVALID_ACTIVATION_TOKEN; enlace de un solo uso |
@@ -94,7 +95,7 @@ Registro: fullName 3–300 caracteres, al menos dos palabras; company máximo 15
 
 **Regla de verificación de identidad en registro (`/crear-cuenta` → `/crear-contrasena`):** tras completar el formulario de datos, el usuario elige el método en «Verifica tu identidad»:
 - **Correo electrónico:** se envía un enlace de verificación al correo registrado; al abrirlo, se valida el token y pasa automáticamente a `/crear-contrasena?token=<token>` (`CreatePassword.jsx`). *(Flujo activo.)*
-- **Número telefónico (WhatsApp):** se enviará un código de verificación por WhatsApp; al introducir el código correcto en «Verifica tu número», pasa automáticamente a `/crear-contrasena?token=<token>` (`CreatePassword.jsx`). *(Regla establecida; envío y validación por WhatsApp pendientes de configurar en backend.)*
+- **Número telefónico (WhatsApp):** `POST /auth/registration/start` con `verificationChannel: "whatsapp"` genera y almacena el hash SHA-256 de un código de 6 dígitos (15 min, máx. 5 intentos); `POST /auth/registration/verify-phone` valida el código y devuelve `{email, token, valid: true}` para navegar automáticamente a `/crear-contrasena?token=<token>` (`CreatePassword.jsx`). Mientras no esté conectado un proveedor externo de WhatsApp, opera en modo temporal de desarrollo/staging (`REGISTRATION_WHATSAPP_VERIFICATION !== "enabled"`, `mode: "test"`). *(Activar proveedor real antes de producción según `AGENTS.md` §15.)*
 
 ### Proyectos
 

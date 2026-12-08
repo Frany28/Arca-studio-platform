@@ -26,7 +26,7 @@ export async function startRegistration(req, res, next) {
  * @returns {Promise<void>} Finalización de la operación.
  */
 export async function resendRegistration(req, res, next) {
-  try { res.status(202).json(await registrationService.resendRegistration(req.body.email)); } catch (error) { next(error); }
+  try { res.status(202).json(await registrationService.resendRegistration(req.body)); } catch (error) { next(error); }
 }
 
 /**
@@ -40,6 +40,19 @@ export async function resendRegistration(req, res, next) {
  */
 export async function verifyRegistration(req, res, next) {
   try { res.status(200).json(await registrationService.verifyRegistration(req.body.token)); } catch (error) { next(error); }
+}
+
+/**
+ * Verifica el código telefónico de seis dígitos y devuelve el token para crear contraseña.
+ * Coordina la solicitud HTTP, delega la lógica al servicio y propaga errores al middleware.
+ *
+ * @param {import("express").Request} req - Solicitud HTTP con correo y código validados.
+ * @param {import("express").Response} res - Respuesta HTTP con el resultado de la verificación.
+ * @param {Function} next - Función que entrega errores o continúa la cadena de middlewares.
+ * @returns {Promise<void>} Finalización de la operación.
+ */
+export async function verifyRegistrationPhone(req, res, next) {
+  try { res.status(200).json(await registrationService.verifyRegistrationPhone(req.body)); } catch (error) { next(error); }
 }
 
 /**

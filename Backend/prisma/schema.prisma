@@ -756,9 +756,16 @@ model user_registrations {
   company_name    String?   @db.VarChar(150)
   /// C.I./RIF normalizado (`V-26053066`); NULL en registros anteriores a 20261208120000_registration_document_number.
   /// chk_user_registrations_document_number vive en la migración.
-  document_number String?   @db.VarChar(30)
-  referral_source String    @db.VarChar(30)
-  token_hash      String    @db.VarChar(64)
+  document_number       String?   @db.VarChar(30)
+  referral_source       String    @db.VarChar(30)
+  /// Canal de verificación elegido (`email` o `whatsapp`) y estado del código telefónico.
+  /// chk_user_registrations_verification_channel y chk_user_registrations_phone_code_attempts viven en la migración.
+  verification_channel  String    @default("email") @db.VarChar(20)
+  phone_code_hash       String?   @db.VarChar(64)
+  phone_code_expires_at DateTime? @db.Timestamptz(6)
+  phone_code_attempts   Int       @default(0)
+  phone_verified_at     DateTime? @db.Timestamptz(6)
+  token_hash            String    @db.VarChar(64)
   expires_at      DateTime  @db.Timestamptz(6)
   used_at         DateTime? @db.Timestamptz(6)
   created_at      DateTime  @default(now()) @db.Timestamptz(6)

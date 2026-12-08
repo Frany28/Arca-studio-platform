@@ -61,6 +61,8 @@ const documentNumber = z.string().transform((value, context) => {
   }
   return normalized;
 });
+const verificationChannel = z.enum(["email", "whatsapp"]).optional().default("email");
+const verificationCode = z.string().trim().regex(/^\d{6}$/, "Ingresa un código de 6 dígitos.");
 const password = z.string().min(8).max(256).refine(
   (value) => /[A-Z]/.test(value) && /\d/.test(value) && /[^A-Za-z0-9]/.test(value),
   "La contraseña debe incluir una mayúscula, un número y un carácter especial.",
@@ -74,11 +76,18 @@ export const startRegistrationSchema = z.object({
     documentNumber,
     company: z.string().trim().max(150).optional().transform((value) => value || null),
     referralSource: z.enum(["instagram", "referred", "whatsapp", "other"]),
+    verificationChannel,
   }),
 });
 
-export const resendRegistrationSchema = z.object({ body: z.object({ email }) });
+export const resendRegistrationSchema = z.object({ body: z.object({ email, verificationChannel }) });
 export const verifyRegistrationSchema = z.object({ body: z.object({ token: z.string().trim().min(1).max(2000) }) });
+export const verifyRegistrationPhoneSchema = z.object({
+  body: z.object({
+    email,
+    code: verificationCode,
+  }),
+});
 export const completeRegistrationSchema = z.object({
   body: z.object({
     token: z.string().trim().min(1).max(2000),

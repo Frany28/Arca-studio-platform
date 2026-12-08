@@ -29,6 +29,7 @@ import {
   completeRegistrationSchema,
   resendRegistrationSchema,
   startRegistrationSchema,
+  verifyRegistrationPhoneSchema,
   verifyRegistrationSchema,
 } from "../validation/registrationSchemas.js";
 import {
@@ -36,6 +37,7 @@ import {
   resendRegistration,
   startRegistration,
   verifyRegistration,
+  verifyRegistrationPhone,
 } from "../controllers/registrationController.js";
 import { preventAuthResponseCaching } from "../utils/authCookies.js";
 
@@ -50,6 +52,7 @@ router.post("/login", authRateLimits.login, validate(loginSchema), login);
 router.post("/registration/start", authRateLimits.registration, validate(startRegistrationSchema), emailRateLimits.registration, startRegistration);
 router.post("/registration/resend", authRateLimits.registration, validate(resendRegistrationSchema), emailRateLimits.registration, resendRegistration);
 router.post("/registration/verify", authRateLimits.registration, validate(verifyRegistrationSchema), verifyRegistration);
+router.post("/registration/verify-phone", authRateLimits.registration, validate(verifyRegistrationPhoneSchema), verifyRegistrationPhone);
 router.post("/registration/complete", authRateLimits.registration, validate(completeRegistrationSchema), completeRegistration);
 // La validación de tipo va antes del límite por destinatario (mismo orden que registro): un correo
 // no textual no genera clave de límite y no debe llegar al envío de correo.

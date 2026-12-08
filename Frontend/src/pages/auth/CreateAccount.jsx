@@ -56,6 +56,7 @@ function CreateAccount() {
   const [referralIndex, setReferralIndex] = useState(0);
   const [step, setStep] = useState("form");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isVerifyingPhone, setIsVerifyingPhone] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [toast, setToast] = useState(null);
@@ -87,7 +88,7 @@ function CreateAccount() {
     setStep("verify-identity");
   };
 
-  const handleSelectEmailVerification = async () => {
+  const startRegistrationWithChannel = async (verificationChannel) => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     setFieldErrors({});
@@ -99,8 +100,15 @@ function CreateAccount() {
         company,
         phone,
         referralSource: referralValues[referralIndex],
+        verificationChannel,
       });
-      setStep("verify-email");
+      if (verificationChannel === "whatsapp") {
+        setPhoneVerificationCode("");
+        setPhoneCodeError("");
+        setStep("verify-phone");
+      } else {
+        setStep("verify-email");
+      }
     } catch (error) {
       const errors = { ...(error.fields || {}) };
       if (error.code === "EMAIL_ALREADY_EXISTS") errors.email = error.message;
@@ -114,36 +122,65 @@ function CreateAccount() {
     }
   };
 
-  const handleSelectPhoneVerification = () => {
-    setPhoneVerificationCode("");
-    setPhoneCodeError("");
-    setStep("verify-phone");
-  };
+  const handleSelectEmailVerification = () => startRegistrationWithChannel("email");
 
-  const handleSubmitPhoneCode = () => {
-    if (!/^\d{6}$/.test(phoneVerificationCode)) {
+  const handleSelectPhoneVerification = () => startRegistrationWithChannel("whatsapp");
+
+  const handleSubmitPhoneCode = async (submittedCode = phoneVerificationCode) => {
+    if (isVerifyingPhone) return;
+    const normalizedCode = String(submittedCode ?? "").trim();
+    if (!/^\d{6}$/.test(normalizedCode)) {
       setPhoneCodeError("Ingresa el código de 6 dígitos.");
       return;
     }
 
+    setIsVerifyingPhone(true);
     setPhoneCodeError("");
-    // Regla documentada en docs/API_CONTRACT.md: al conectar la verificación por WhatsApp,
-    // validar el código en backend y navegar automáticamente a `/crear-contrasena?token=<token>`.
-    setToast({
-      id: Date.now(),
-      title: "Verificación por WhatsApp pendiente",
-      description:
-        "El servicio de validación por WhatsApp aún no está conectado. Puedes usar el enlace por correo electrónico.",
-    });
+    try {
+      const result = await api.auth.verifyRegistrationPhone({
+        email,
+        code: normalizedCode,
+      });
+      if (result?.token) {
+        navigate(`/crear-contrasena?token=${encodeURIComponent(result.token)}`, {
+          replace: true,
+        });
+      }
+    } catch (error) {
+      setPhoneCodeError(error.message || "El código de verificación no es válido.");
+      setToast({
+        id: Date.now(),
+        title: "Código inválido",
+        description: error.message,
+      });
+    } finally {
+      setIsVerifyingPhone(false);
+    }
   };
 
-  const handleResendPhoneCode = () => {
-    setToast({
-      id: Date.now(),
-      title: "Reenvío no disponible todavía",
-      description:
-        "El envío de códigos por WhatsApp aún no está conectado. Puedes elegir «Usar otro método» para verificar por correo.",
-    });
+  const handleResendPhoneCode = async () => {
+    if (isResending) return;
+    setIsResending(true);
+    setPhoneCodeError("");
+    try {
+      const result = await api.auth.resendRegistration({
+        email,
+        verificationChannel: "whatsapp",
+      });
+      setToast({
+        id: Date.now(),
+        title: "Código reenviado",
+        description: result?.message || "Enviamos un nuevo código por WhatsApp.",
+      });
+    } catch (error) {
+      setToast({
+        id: Date.now(),
+        title: "No pudimos reenviar",
+        description: error.message,
+      });
+    } finally {
+      setIsResending(false);
+    }
   };
 
   const handleResend = async () => {
@@ -183,6 +220,8 @@ function CreateAccount() {
           phonePrefix={phonePrefix}
           code={phoneVerificationCode}
           codeError={phoneCodeError}
+          isVerifying={isVerifyingPhone}
+          isResending={isResending}
           onCodeChange={(nextCode) => {
             setPhoneVerificationCode(nextCode);
             setPhoneCodeError("");
