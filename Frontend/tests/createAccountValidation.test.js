@@ -4,10 +4,13 @@ import test from "node:test";
 import {
   DEFAULT_DOCUMENT_PREFIX,
   DOCUMENT_PREFIX_OPTIONS,
+  formatDisplayPhone,
   formatDocumentInput,
   getCreateAccountErrors,
   getDocumentPlaceholder,
   hasValidDocumentNumber,
+  maskEmail,
+  maskPhone,
   normalizeDocumentNumber,
 } from "../src/pages/auth/utils/createAccountValidation.js";
 
@@ -74,4 +77,14 @@ test("getCreateAccountErrors exige un C.I./RIF válido junto al resto de campos 
   assert.deepEqual(missingDocumentErrors, {
     documentNumber: "Ingresa un C.I./RIF válido.",
   });
+});
+
+test("maskEmail, maskPhone y formatDisplayPhone formatean los métodos de contacto", () => {
+  assert.equal(maskEmail("usuario@gmail.com"), "us•••••@gmail.com");
+  assert.equal(maskEmail("a@b.co"), "a•••••@b.co");
+  assert.equal(maskEmail(""), "us•••••@gmail.com");
+  assert.equal(maskPhone("(414) 123-4567", "+58"), "+58 ••• ••• 4567");
+  assert.equal(maskPhone("", "+58"), "+58 ••• ••• 0000");
+  assert.equal(formatDisplayPhone("(414) 123-4567", "+58"), "+58 414 123 4567");
+  assert.equal(formatDisplayPhone("", "+58"), "+58 000 000 0000");
 });

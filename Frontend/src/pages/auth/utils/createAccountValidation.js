@@ -167,3 +167,66 @@ export function getCreateAccountErrors({
 
   return errors;
 }
+
+/**
+ * Enmascara un correo electrónico conservando hasta los dos primeros caracteres y el dominio
+ * (por ejemplo `usuario@gmail.com` → `us•••••@gmail.com`).
+ *
+ * @param {string} value - Correo electrónico ingresado.
+ * @returns {string} Correo enmascarado o cadena de respaldo si está vacío.
+ */
+export function maskEmail(value) {
+  const trimmed = String(value ?? "").trim();
+  const atIndex = trimmed.indexOf("@");
+  if (atIndex <= 0 || atIndex === trimmed.length - 1) {
+    return "us•••••@gmail.com";
+  }
+
+  const localPart = trimmed.slice(0, atIndex);
+  const domainPart = trimmed.slice(atIndex);
+  const visiblePrefix = localPart.slice(0, Math.min(2, localPart.length));
+  const hiddenCount = Math.max(5, localPart.length - visiblePrefix.length);
+  return `${visiblePrefix}${"•".repeat(hiddenCount)}${domainPart}`;
+}
+
+/**
+ * Enmascara un número telefónico mostrando el código de país y los últimos cuatro dígitos
+ * (por ejemplo `(414) 123-4567` → `+58 ••• ••• 4567`).
+ *
+ * @param {string} value - Número telefónico ingresado.
+ * @param {string} [countryPrefix="+58"] - Código de país visible.
+ * @returns {string} Teléfono enmascarado con el formato visual de verificación.
+ */
+export function maskPhone(value, countryPrefix = "+58") {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  const lastFour = digits.length >= 4 ? digits.slice(-4) : "0000";
+  const prefix = String(countryPrefix || "+58").trim();
+  return `${prefix} ••• ••• ${lastFour}`;
+}
+
+/**
+ * Formatea un número telefónico con su código de país para mostrarlo en la pantalla
+ * de verificación por WhatsApp (por ejemplo `+58 414 123 4567`).
+ *
+ * @param {string} value - Número telefónico ingresado.
+ * @param {string} [countryPrefix="+58"] - Código de país visible.
+ * @returns {string} Teléfono formateado o valor de respaldo si faltan dígitos.
+ */
+export function formatDisplayPhone(value, countryPrefix = "+58") {
+  const prefix = String(countryPrefix || "+58").trim();
+  const prefixDigits = prefix.replace(/\D/g, "");
+  let digits = String(value ?? "").replace(/\D/g, "");
+  if (prefixDigits && digits.startsWith(prefixDigits) && digits.length > 10) {
+    digits = digits.slice(prefixDigits.length);
+  }
+  if (digits.startsWith("0") && digits.length === 11) {
+    digits = digits.slice(1);
+  }
+  if (!digits) {
+    return `${prefix} 000 000 0000`;
+  }
+  if (digits.length === 10) {
+    return `${prefix} ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+  return `${prefix} ${digits}`;
+}

@@ -10,6 +10,8 @@ import Button from "../../components/ui/Button/Button.jsx";
 import HorizontalTabMenu from "../../components/ui/HorizontalTabMenu/HorizontalTabMenu.jsx";
 import Input from "../../components/ui/Input/Input.jsx";
 import { useInvalidFieldFocus } from "../../hooks/useInvalidFieldFocus.js";
+import VerifyIdentityStep from "./components/VerifyIdentityStep.jsx";
+import VerifyPhoneStep from "./components/VerifyPhoneStep.jsx";
 import {
   DEFAULT_DOCUMENT_PREFIX,
   DOCUMENT_PREFIX_OPTIONS,
@@ -47,8 +49,12 @@ function CreateAccount() {
   const [documentNumber, setDocumentNumber] = useState("");
   const [company, setCompany] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneCountryCode, setPhoneCountryCode] = useState("VE");
+  const [phonePrefix, setPhonePrefix] = useState("+58");
+  const [phoneVerificationCode, setPhoneVerificationCode] = useState("");
+  const [phoneCodeError, setPhoneCodeError] = useState("");
   const [referralIndex, setReferralIndex] = useState(0);
-  const [showEmailVerification, setShowEmailVerification] = useState(false);
+  const [step, setStep] = useState("form");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -56,7 +62,7 @@ function CreateAccount() {
   const formRef = useRef(null);
   const focusInvalidField = useInvalidFieldFocus({ getContainer: () => formRef.current });
 
-  const handleSubmit = async (event) => {
+  const handleSubmit = (event) => {
     event.preventDefault();
     const validationErrors = getCreateAccountErrors({
       documentNumber,
@@ -76,6 +82,13 @@ function CreateAccount() {
       focusInvalidField();
       return;
     }
+
+    setFieldErrors({});
+    setStep("verify-identity");
+  };
+
+  const handleSelectEmailVerification = async () => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     setFieldErrors({});
     try {
@@ -87,17 +100,50 @@ function CreateAccount() {
         phone,
         referralSource: referralValues[referralIndex],
       });
-      setShowEmailVerification(true);
+      setStep("verify-email");
     } catch (error) {
       const errors = { ...(error.fields || {}) };
       if (error.code === "EMAIL_ALREADY_EXISTS") errors.email = error.message;
       if (error.code === "PHONE_ALREADY_EXISTS") errors.phone = error.message;
       setFieldErrors(errors);
+      setStep("form");
       setToast({ id: Date.now(), title: "No pudimos continuar", description: error.message });
-      focusInvalidField();
+      requestAnimationFrame(() => focusInvalidField());
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSelectPhoneVerification = () => {
+    setPhoneVerificationCode("");
+    setPhoneCodeError("");
+    setStep("verify-phone");
+  };
+
+  const handleSubmitPhoneCode = () => {
+    if (!/^\d{6}$/.test(phoneVerificationCode)) {
+      setPhoneCodeError("Ingresa el código de 6 dígitos.");
+      return;
+    }
+
+    setPhoneCodeError("");
+    // Regla documentada en docs/API_CONTRACT.md: al conectar la verificación por WhatsApp,
+    // validar el código en backend y navegar automáticamente a `/crear-contrasena?token=<token>`.
+    setToast({
+      id: Date.now(),
+      title: "Verificación por WhatsApp pendiente",
+      description:
+        "El servicio de validación por WhatsApp aún no está conectado. Puedes usar el enlace por correo electrónico.",
+    });
+  };
+
+  const handleResendPhoneCode = () => {
+    setToast({
+      id: Date.now(),
+      title: "Reenvío no disponible todavía",
+      description:
+        "El envío de códigos por WhatsApp aún no está conectado. Puedes elegir «Usar otro método» para verificar por correo.",
+    });
   };
 
   const handleResend = async () => {
@@ -112,7 +158,45 @@ function CreateAccount() {
     }
   };
 
-  if (showEmailVerification) {
+  if (step === "verify-identity") {
+    return (
+      <AuthLayout>
+        <AuthToast trigger={toast?.id} title={toast?.title || ""} description={toast?.description || ""} />
+        <VerifyIdentityStep
+          email={email}
+          phone={phone}
+          phonePrefix={phonePrefix}
+          isSubmitting={isSubmitting}
+          onSelectEmail={handleSelectEmailVerification}
+          onSelectPhone={handleSelectPhoneVerification}
+        />
+      </AuthLayout>
+    );
+  }
+
+  if (step === "verify-phone") {
+    return (
+      <AuthLayout>
+        <AuthToast trigger={toast?.id} title={toast?.title || ""} description={toast?.description || ""} />
+        <VerifyPhoneStep
+          phone={phone}
+          phonePrefix={phonePrefix}
+          code={phoneVerificationCode}
+          codeError={phoneCodeError}
+          onCodeChange={(nextCode) => {
+            setPhoneVerificationCode(nextCode);
+            setPhoneCodeError("");
+          }}
+          onSubmitCode={handleSubmitPhoneCode}
+          onResendCode={handleResendPhoneCode}
+          onUseAnotherMethod={() => setStep("verify-identity")}
+          onChangePhoneNumber={() => setStep("form")}
+        />
+      </AuthLayout>
+    );
+  }
+
+  if (step === "verify-email") {
     return (
       <AuthLayout>
         <AuthToast trigger={toast?.id} title={toast?.title || ""} description={toast?.description || ""} leading={<AuthToastMailIcon />} />
@@ -303,8 +387,12 @@ function CreateAccount() {
               value={phone}
               state={fieldErrors.phone || fieldErrors["body.phone"] ? "Error" : getInputState(phone)}
               placeholder="(414) 1234-5678"
-              countryCode="VE"
-              countryPrefix="+58"
+              countryCode={phoneCountryCode}
+              countryPrefix={phonePrefix}
+              onPhoneCountryChange={(country) => {
+                if (country?.countryCode) setPhoneCountryCode(country.countryCode);
+                if (country?.dialCode) setPhonePrefix(country.dialCode);
+              }}
               showHint={Boolean(fieldErrors.phone || fieldErrors["body.phone"])}
               hintText={fieldErrors.phone || fieldErrors["body.phone"]}
               showLabelInfo={false}
