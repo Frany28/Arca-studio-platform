@@ -1,7 +1,13 @@
 import { Edit2, Profile } from "iconsax-react";
 
+import DropdownMenu from "../../../../components/ui/DropdownMenu/DropdownMenu.jsx";
+import Input from "../../../../components/ui/Input/Input.jsx";
+import Label from "../../../../components/ui/Label/Label.jsx";
 import { PROJECT_KIND, PROJECT_SOURCE, describeExistingProjectMatch, isNewClient } from "../utils/quoteDraft.js";
 import QuoteEntityTagField from "./QuoteEntityTagField.jsx";
+
+// Mismo ancho base que QuoteEntityTagField (Figma 5771:451934: 320 px en escritorio, 100 % en móvil).
+const FIELD_COLUMN_CLASS = "flex w-[320px] max-w-full flex-col gap-[8px] max-[767px]:w-full";
 
 /**
  * Tag de un cliente: su nombre y la foto de su usuario de contacto, si existe.
@@ -80,51 +86,123 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
   return (
     <section className="flex flex-col gap-[16px]" aria-labelledby="quote-general-data-title">
       <h2 id="quote-general-data-title" className="text-heading-5 text-[var(--color-text-300)]">Datos generales</h2>
-      <div className="flex flex-wrap items-start gap-[24px]">
-        <QuoteEntityTagField
-          id="quote-client"
-          label="Nombre del cliente"
-          icon={<Profile size="20" color="currentColor" />}
-          placeholder="Ej. “Leonel Pérez”"
-          emptyMessage="No hay clientes activos que coincidan."
-          selected={clientField.selectedClient}
-          toTag={toClientTag}
-          withAvatar
-          remote={clientField.remote}
-          query={clientField.query}
-          onQueryChange={clientField.changeQuery}
-          onChange={(nextClient) => {
-            projectField.resetSearch();
-            onClientChange(nextClient);
-          }}
-          error={errors.clientId || errors["newClient.name"]}
-          statusHint={describeNewClientName(clientField)}
-          disabled={disabled}
-        />
-        <QuoteEntityTagField
-          id="quote-project"
-          label="Nombre del proyecto"
-          icon={<Edit2 size="20" color="currentColor" />}
-          placeholder={client ? "Ej. “Apto. 910”" : "Selecciona primero el cliente"}
-          emptyMessage={newClient ? "Escribe el nombre del proyecto nuevo." : "Este cliente no tiene proyectos que coincidan."}
-          selected={projectField.selectedProject}
-          toTag={toProjectTag}
-          withAvatar={false}
-          remote={projectField.remote}
-          query={projectField.query}
-          onQueryChange={projectField.changeQuery}
-          onChange={(project) => onProjectChange(project ? {
-            id: project.id,
-            kind: PROJECT_KIND.EXISTING,
-            name: project.name,
-            source: project.kind ?? PROJECT_SOURCE.PROJECT,
-            status: project.status ?? null,
-          } : null)}
-          error={errors.projectId || errors.projectRequestId || errors.newProjectName || newProject.error}
-          statusHint={newProject.status}
-          explicitSelection
-          disabled={disabled || !client}
-        />
+      {/* Figma 5771:451934: 3 filas en max-w-[992px]. Los 4 campos nuevos permanecen deshabilitados hasta cerrar el diseño del PDF y su contrato en backend. */}
+      <div className="flex w-full max-w-[992px] flex-col gap-[12px]">
+        <div className="flex w-full flex-wrap items-end gap-[16px]">
+          <QuoteEntityTagField
+            id="quote-client"
+            label="Nombre del cliente"
+            icon={<Profile size="20" color="currentColor" />}
+            placeholder="Ej. “Leonel Pérez”"
+            emptyMessage="No hay clientes activos que coincidan."
+            selected={clientField.selectedClient}
+            toTag={toClientTag}
+            withAvatar
+            remote={clientField.remote}
+            query={clientField.query}
+            onQueryChange={clientField.changeQuery}
+            onChange={(nextClient) => {
+              projectField.resetSearch();
+              onClientChange(nextClient);
+            }}
+            error={errors.clientId || errors["newClient.name"]}
+            statusHint={describeNewClientName(clientField)}
+            disabled={disabled}
+          />
+        </div>
+        <div className="flex w-full flex-wrap items-start gap-[16px]">
+          <QuoteEntityTagField
+            id="quote-project"
+            label="Nombre del proyecto"
+            icon={<Edit2 size="20" color="currentColor" />}
+            placeholder={client ? "Ej. “Apto. 910”" : "Selecciona primero el cliente"}
+            emptyMessage={newClient ? "Escribe el nombre del proyecto nuevo." : "Este cliente no tiene proyectos que coincidan."}
+            selected={projectField.selectedProject}
+            toTag={toProjectTag}
+            withAvatar={false}
+            remote={projectField.remote}
+            query={projectField.query}
+            onQueryChange={projectField.changeQuery}
+            onChange={(project) => onProjectChange(project ? {
+              id: project.id,
+              kind: PROJECT_KIND.EXISTING,
+              name: project.name,
+              source: project.kind ?? PROJECT_SOURCE.PROJECT,
+              status: project.status ?? null,
+            } : null)}
+            error={errors.projectId || errors.projectRequestId || errors.newProjectName || newProject.error}
+            statusHint={newProject.status}
+            explicitSelection
+            disabled={disabled || !client}
+          />
+          <div id="quote-project-type" className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectType">
+            <Label label="Tipo de proyecto" required information={false} state="Disabled" />
+            <DropdownMenu
+              type="Text"
+              label="Tipo de proyecto"
+              supportingText=""
+              items={[]}
+              disabled
+              rowHeightClassName="h-[35px]"
+              contentPaddingClassName="px-[4px] py-[8px]"
+              className="w-full"
+              aria-label="Tipo de proyecto"
+            />
+          </div>
+        </div>
+        <div className="flex w-full flex-wrap items-start gap-[16px]">
+          <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="constructionArea">
+            <Input
+              id="quote-construction-area"
+              type="Default input"
+              size="S"
+              label="Área de construcción"
+              required={false}
+              showLabelInfo={false}
+              showLeftIcon={false}
+              showRightIcon={false}
+              placeholder="Ej. “80 m²”"
+              value=""
+              showHint={false}
+              disabled
+              className="max-w-none"
+            />
+          </div>
+          <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectLocation">
+            <Input
+              id="quote-project-location"
+              type="Default input"
+              size="S"
+              label="Ubicación del proyecto"
+              required={false}
+              showLabelInfo={false}
+              showLeftIcon={false}
+              showRightIcon={false}
+              placeholder="Ej. Calle 78A Dr. Portillo, Maracaibo"
+              value=""
+              showHint={false}
+              disabled
+              className="max-w-none"
+            />
+          </div>
+          <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectCoordinates">
+            <Input
+              id="quote-project-coordinates"
+              type="Default input"
+              size="S"
+              label="Coordenadas del proyecto"
+              required={false}
+              showLabelInfo={false}
+              showLeftIcon={false}
+              showRightIcon={false}
+              placeholder={"Ej. 10°39'55.9\"N 71°35'45.1\"W"}
+              value=""
+              showHint={false}
+              disabled
+              className="max-w-none"
+            />
+          </div>
+        </div>
       </div>
     </section>
   );
