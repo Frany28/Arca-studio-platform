@@ -757,12 +757,12 @@ Validación, capturas y diferencias respecto a Figma:
   - Formulario (Figma `5764:226084`): un único modal (`ServiceFormDialog` + `ServiceFormModal`,
     ancho máximo 448 px) para «Añadir servicio» («Nuevo servicio», Crear) y «Editar» («Servicio»,
     Guardar, con los datos leídos de `GET /admin/services/:id`). Campos implementados: nombre
-    (Input, 150), modalidad (ver «Modalidad en el formulario»), «Descripción breve *» y
-    «Alcance & entregables *» lado a lado en dos columnas iguales (200 px cada una en escritorio,
-    apiladas por debajo de 480 px; `TextArea` de 130 px, 2000; la descripción alimenta el tooltip
-    y `scopeAndDeliverables` permanece solo en frontend de forma temporal mientras el contrato del
-    backend no incorpore el campo), unidad de medida y tarifa USD (125 px, texto decimal
-    NUMERIC(14,2) sin conversión a Number). No hay campo de código: el sistema genera `SERV-001`.
+    (Input, 150), modalidad (ver «Modalidad en el formulario»), «Descripción breve *» (`TextArea`
+    de 130 px, máximo 500 caracteres; alimenta el tooltip) y «Alcance & entregables *» (`TextArea`
+    de 130 px, máximo 2000 caracteres; `scopeAndDeliverables`) lado a lado en dos columnas iguales
+    (200 px cada una en escritorio, apiladas por debajo de 480 px), unidad de medida y tarifa USD
+    (125 px, texto decimal NUMERIC(14,2) sin conversión a Number). No hay campo de código: el
+    sistema genera `SERV-001`.
   - Carga de la edición: mientras se lee el servicio, el mismo modal muestra `Loader`
     `serviceForm` con el título real y el pie real (Cancelar y cerrar funcionan; Guardar
     deshabilitado). Replica la geometría del formulario: etiquetas de 17 px y controles de 42, 41,

@@ -7,7 +7,7 @@ export const SERVICE_NAME_MAX_LENGTH = 150;
 // registrada y activa.
 export const SERVICE_KINDS = Object.freeze({ INDIVIDUAL: "individual", TURNKEY: "turnkey" });
 const SERVICE_KIND_VALUES = Object.freeze(Object.values(SERVICE_KINDS));
-export const SERVICE_DESCRIPTION_MAX_LENGTH = 2000;
+export const SERVICE_DESCRIPTION_MAX_LENGTH = 500;
 export const SERVICE_SCOPE_MAX_LENGTH = 2000;
 // NUMERIC(14,2): hasta 12 enteros y 2 decimales, sin signo.
 const REFERENCE_RATE_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
@@ -175,20 +175,19 @@ export function rateFromPastedText(pastedText, previousRate) {
 }
 
 /**
- * Cuerpo del alta: con la modalidad elegida, sin código (lo genera el sistema) y sin descripción
- * si está vacía. La tarifa viaja como texto para conservar su precisión. La unidad es la base y,
- * si se eligió, su denominación. `scopeAndDeliverables` permanece solo en frontend de forma
- * temporal mientras el backend (`serviceCreateSchema.strict()`) no incluya ese campo.
+ * Cuerpo del alta: con la modalidad elegida, sin código (lo genera el sistema), descripción breve
+ * y alcance & entregables obligatorios. La tarifa viaja como texto para conservar su precisión. La
+ * unidad es la base y, si se eligió, su denominación.
  *
  * @param {Object} draft - Borrador válido.
  * @returns {Object} Cuerpo de POST /admin/services.
  */
 export function toCreateServicePayload(draft) {
-  const description = draft.description.trim();
   return {
     name: draft.name.trim(),
     kind: draft.kind,
-    ...(description ? { description } : {}),
+    description: (draft.description ?? "").trim(),
+    scopeAndDeliverables: (draft.scopeAndDeliverables ?? "").trim(),
     measurementUnitId: draft.measurementUnitId,
     ...(draft.unitDenomination ? { unitDenominationId: draft.unitDenomination.id } : {}),
     referenceRate: draft.referenceRate.trim(),
@@ -216,8 +215,7 @@ function toUnitChanges(draft, service) {
 /**
  * Cambios de la edición con la versión leída (`expectedVersion`). Solo incluye los campos que
  * cambian, para no sobrescribir datos que el administrador no tocó. La modalidad solo viaja si el
- * administrador la cambió explícitamente. `scopeAndDeliverables` permanece solo en frontend de
- * forma temporal mientras el backend (`serviceUpdateSchema.strict()`) no incluya ese campo.
+ * administrador la cambió explícitamente.
  *
  * @param {Object} draft - Borrador válido.
  * @param {Object} service - Servicio original leído de la API.
@@ -228,8 +226,12 @@ export function toUpdateServiceChanges(draft, service) {
   const name = draft.name.trim();
   if (name !== service.name) changes.name = name;
   if (draft.kind !== service.kind) changes.kind = draft.kind;
-  const description = draft.description.trim();
-  if (description !== (service.description ?? "").trim()) changes.description = description || null;
+  const description = (draft.description ?? "").trim();
+  if (description && description !== (service.description ?? "").trim()) changes.description = description;
+  const scopeAndDeliverables = (draft.scopeAndDeliverables ?? "").trim();
+  if (scopeAndDeliverables && scopeAndDeliverables !== (service.scopeAndDeliverables ?? "").trim()) {
+    changes.scopeAndDeliverables = scopeAndDeliverables;
+  }
   Object.assign(changes, toUnitChanges(draft, service));
   const rate = draft.referenceRate.trim();
   if (canonicalRate(rate) !== canonicalRate(service.referenceRate)) changes.referenceRate = rate;

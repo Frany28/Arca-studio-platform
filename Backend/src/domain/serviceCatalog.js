@@ -19,6 +19,12 @@ export const SERVICE_KINDS = Object.freeze({ INDIVIDUAL: "individual", TURNKEY: 
 
 export const SERVICE_CURRENCY = "USD";
 
+/** Límite de caracteres de la descripción breve del servicio (compartido con el frontend). */
+export const SERVICE_DESCRIPTION_MAX_LENGTH = 500;
+
+/** Límite de caracteres de alcance y entregables del servicio (compartido con el frontend). */
+export const SERVICE_SCOPE_MAX_LENGTH = 2000;
+
 /** Modalidad que se asigna cuando el alta no indica `kind` (compatibilidad con clientes previos). */
 export const DEFAULT_SERVICE_KIND = SERVICE_KINDS.INDIVIDUAL;
 
@@ -42,12 +48,12 @@ export function formatGeneratedServiceCode(serviceId) {
  * `unitDenominationId` y `presentationLabel` describen su única unidad de medida.
  */
 export const SERVICE_EDITABLE_FIELDS = Object.freeze([
-  "name", "description", "kind", "measurementUnitId", "unitDenominationId", "presentationLabel", "referenceRate", "isActive", "sortOrder",
+  "name", "description", "scopeAndDeliverables", "kind", "measurementUnitId", "unitDenominationId", "presentationLabel", "referenceRate", "isActive", "sortOrder",
 ]);
 
 // Campos simples: se copian del cuerpo si llegan. El texto comercial depende de la unidad.
 const SCALAR_FIELDS = Object.freeze([
-  "name", "description", "kind", "measurementUnitId", "unitDenominationId", "referenceRate", "isActive", "sortOrder",
+  "name", "description", "scopeAndDeliverables", "kind", "measurementUnitId", "unitDenominationId", "referenceRate", "isActive", "sortOrder",
 ]);
 
 /**
@@ -68,15 +74,15 @@ export function currentServiceUnit(service) {
 
 /**
  * Combina el estado vigente de un servicio con los campos enviados en una edición.
- * Los campos omitidos conservan su valor; `description` y `unitDenominationId` admiten null
- * explícito para borrarlos (sin denominación el servicio usa solo la unidad base). El texto
- * comercial se resuelve con resolvePresentationLabel: un cambio de unidad sin texto nuevo lo retira.
+ * Los campos omitidos conservan su valor; `unitDenominationId` admite null explícito para
+ * retirar la denominación (el servicio usa solo la unidad base). El texto comercial se resuelve
+ * con resolvePresentationLabel: un cambio de unidad sin texto nuevo lo retira.
  *
  * @param {object} current - Servicio vigente (forma pública del repositorio).
  * @param {object} changes - Campos editables validados.
- * @returns {{ name: string, description: string|null, kind: string, measurementUnitId: number,
- *   unitDenominationId: number|null, presentationLabel: string|null, referenceRate: string, isActive: boolean,
- *   sortOrder: number }} Estado resultante.
+ * @returns {{ name: string, description: string|null, scopeAndDeliverables: string|null, kind: string,
+ *   measurementUnitId: number, unitDenominationId: number|null, presentationLabel: string|null,
+ *   referenceRate: string, isActive: boolean, sortOrder: number }} Estado resultante.
  */
 export function mergeServiceChanges(current, changes) {
   const unit = currentServiceUnit(current);
@@ -87,6 +93,7 @@ export function mergeServiceChanges(current, changes) {
     measurementUnitId: unit.measurementUnitId,
     name: current.name,
     referenceRate: current.referenceRate,
+    scopeAndDeliverables: current.scopeAndDeliverables ?? null,
     sortOrder: current.sortOrder,
     unitDenominationId: unit.unitDenominationId,
   };

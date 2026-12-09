@@ -62,7 +62,10 @@ export function denominationRecord({ id, denomination, isActive = true, unit }) 
  *   unidad, denominación y demás campos.
  * @returns {Object} Servicio.
  */
-export function service(id, { code, name, kind = "individual", unit = "m2", denomination = null, rate = "10.00", description = null, isActive = true, currentVersion = 1 }) {
+export function service(id, {
+  code, name, kind = "individual", unit = "m2", denomination = null, rate = "10.00",
+  description = null, scopeAndDeliverables = null, isActive = true, currentVersion = 1,
+}) {
   const measurementUnit = UNITS[unit];
   const unitDenomination = denomination
     ? { id: DENOMINATIONS[denomination].id, denomination: DENOMINATIONS[denomination].denomination, isActive: DENOMINATIONS[denomination].isActive }
@@ -72,6 +75,7 @@ export function service(id, { code, name, kind = "individual", unit = "m2", deno
     code,
     name,
     description,
+    scopeAndDeliverables,
     kind,
     measurementUnit,
     unitDenomination,
@@ -205,7 +209,14 @@ export function createServiceCatalogBackend(initial) {
       state.nextServiceId += 1;
       const denomination = body.unitDenominationId ? state.denominations.find((item) => item.id === body.unitDenominationId) : null;
       const created = {
-        ...service(id, { code: `SERV-${String(id).padStart(3, "0")}`, name: body.name, unit: "m2", rate: body.referenceRate, description: body.description ?? null }),
+        ...service(id, {
+          code: `SERV-${String(id).padStart(3, "0")}`,
+          name: body.name,
+          unit: "m2",
+          rate: body.referenceRate,
+          description: body.description ?? null,
+          scopeAndDeliverables: body.scopeAndDeliverables ?? null,
+        }),
         measurementUnit: unitById(body.measurementUnitId),
         unitDenomination: denomination ? { id: denomination.id, denomination: denomination.denomination, isActive: denomination.isActive } : null,
         kind,
@@ -240,6 +251,7 @@ export function createServiceCatalogBackend(initial) {
         if (body.name !== undefined) item.name = body.name;
         if (body.kind !== undefined) item.kind = body.kind;
         if (body.description !== undefined) item.description = body.description;
+        if (body.scopeAndDeliverables !== undefined) item.scopeAndDeliverables = body.scopeAndDeliverables;
         if (body.referenceRate !== undefined) item.referenceRate = body.referenceRate;
         if (body.isActive !== undefined) item.isActive = body.isActive;
         if (body.measurementUnitId !== undefined) item.measurementUnit = unitById(body.measurementUnitId);

@@ -1,7 +1,12 @@
 import { z } from "zod";
 
 import { QUOTE_DECIMAL_FORMATS } from "../domain/quoteTotals.js";
-import { DEFAULT_SERVICE_KIND, SERVICE_KINDS } from "../domain/serviceCatalog.js";
+import {
+  DEFAULT_SERVICE_KIND,
+  SERVICE_DESCRIPTION_MAX_LENGTH,
+  SERVICE_KINDS,
+  SERVICE_SCOPE_MAX_LENGTH,
+} from "../domain/serviceCatalog.js";
 import { PRESENTATION_LABEL_MAX_LENGTH, normalizePresentationLabel } from "../domain/serviceUnitOptions.js";
 import { decodeCursor } from "../utils/pagination.js";
 import { scaledDecimalText } from "./decimalSchemas.js";
@@ -20,10 +25,17 @@ const serviceName = z.string().trim().min(1, "Es obligatorio.").max(150);
 const sortOrder = z.number().int().min(0).max(MAX_INTEGER);
 const changeNote = z.string().trim().max(255).optional().transform((value) => value || null);
 
-// Cadena vacía o null eliminan la descripción.
-const serviceDescription = z.union([z.string(), z.null()]).optional()
-  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
-  .refine((value) => !value || value.length <= 2000, "Admite como máximo 2000 caracteres.");
+// Descripción breve obligatoria en alta y no vacía cuando se edita (límite de 500 caracteres).
+const serviceDescription = z.string({ error: "Es obligatorio." })
+  .trim()
+  .min(1, "Es obligatorio.")
+  .max(SERVICE_DESCRIPTION_MAX_LENGTH, `Admite como máximo ${SERVICE_DESCRIPTION_MAX_LENGTH} caracteres.`);
+
+// Alcance y entregables obligatorios en alta y no vacíos cuando se editan (límite de 2000 caracteres).
+const serviceScopeAndDeliverables = z.string({ error: "Es obligatorio." })
+  .trim()
+  .min(1, "Es obligatorio.")
+  .max(SERVICE_SCOPE_MAX_LENGTH, `Admite como máximo ${SERVICE_SCOPE_MAX_LENGTH} caracteres.`);
 
 // Tarifa con la precisión de NUMERIC(14,2), normalizada a texto con dos decimales ("12.00").
 const referenceRate = scaledDecimalText(RATE_FORMAT);
@@ -88,6 +100,7 @@ export const serviceCreateSchema = z.object({
     name: serviceName,
     presentationLabel,
     referenceRate,
+    scopeAndDeliverables: serviceScopeAndDeliverables,
     sortOrder: sortOrder.optional().default(0),
     unitDenominationId,
   }).strict(),
@@ -98,7 +111,7 @@ export const serviceUpdateSchema = z.object({
   params: serviceIdParams,
   body: z.object({
     changeNote,
-    description: serviceDescription,
+    description: serviceDescription.optional(),
     expectedVersion,
     isActive: z.boolean().optional(),
     kind: serviceKind.optional(),
@@ -106,10 +119,11 @@ export const serviceUpdateSchema = z.object({
     name: serviceName.optional(),
     presentationLabel,
     referenceRate: referenceRate.optional(),
+    scopeAndDeliverables: serviceScopeAndDeliverables.optional(),
     sortOrder: sortOrder.optional(),
     unitDenominationId,
   }).strict().refine(
-    (body) => ["description", "isActive", "kind", "measurementUnitId", "name", "presentationLabel", "referenceRate", "sortOrder", "unitDenominationId"]
+    (body) => ["description", "isActive", "kind", "measurementUnitId", "name", "presentationLabel", "referenceRate", "scopeAndDeliverables", "sortOrder", "unitDenominationId"]
       .some((field) => body[field] !== undefined),
     { message: "Indica al menos un campo para modificar.", path: ["request"] },
   ),

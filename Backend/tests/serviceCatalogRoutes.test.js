@@ -10,7 +10,13 @@ const { pool } = await import("../src/config/db.js");
 const { default: serviceCatalogRouter } = await import("../src/routes/serviceCatalog.js");
 
 const ADMIN = { id: 2, role: { code: "admin" } };
-const VALID_CREATE = { measurementUnitId: 1, name: "Anteproyecto", referenceRate: "14" };
+const VALID_CREATE = {
+  description: "Primera propuesta arquitectónica.",
+  measurementUnitId: 1,
+  name: "Anteproyecto",
+  referenceRate: "14",
+  scopeAndDeliverables: "Planos en PDF y DWG.",
+};
 
 /**
  * Levanta el router del catálogo y devuelve un cliente cuyas rutas son relativas a /api/admin/services.
@@ -108,14 +114,14 @@ function createCatalogDatabase() {
       return { rowCount: 1, rows: [] };
     }
     if (inserted && /from public\.services s\b/.test(sql)) {
-      const unit = UNIT_ROWS[inserted[5]];
+      const unit = UNIT_ROWS[inserted[6]];
       return {
         rowCount: 1,
         rows: [{
           code: inserted[1], created_at: "2026-10-22T00:00:00.000Z", currency_code: "USD", current_version: 1, denomination_id: null,
-          description: inserted[3], id: inserted[0], is_active: inserted[8], kind: inserted[4], name: inserted[2], reference_rate: inserted[6],
-          sort_order: inserted[9], unit_allows_decimals: unit.allows_decimals, unit_code: unit.code, unit_id: unit.id, unit_is_active: true,
-          unit_name: unit.name, unit_symbol: unit.symbol, updated_at: "2026-10-22T00:00:00.000Z",
+          description: inserted[3], id: inserted[0], is_active: inserted[9], kind: inserted[5], name: inserted[2], reference_rate: inserted[7],
+          scope_and_deliverables: inserted[4], sort_order: inserted[10], unit_allows_decimals: unit.allows_decimals, unit_code: unit.code,
+          unit_id: unit.id, unit_is_active: true, unit_name: unit.name, unit_symbol: unit.symbol, updated_at: "2026-10-22T00:00:00.000Z",
         }],
       };
     }
@@ -141,10 +147,12 @@ test("alta: crea servicios individuales y llave en mano con código generado y v
     assert.equal(response.body.service.code, "SERV-007", "El código lo genera el sistema a partir del id");
     assert.equal(response.body.service.currentVersion, 1);
     assert.equal(response.body.service.referenceRate, body.referenceRate === "850.50" ? "850.50" : "14.00");
+    assert.equal(response.body.service.scopeAndDeliverables, "Planos en PDF y DWG.");
     // La modalidad elegida es la que se inserta; su única unidad (con la tarifa del servicio) y la
     // versión 1 se escriben en la misma transacción.
     const [serviceInsert, unitInsert, versionInsert] = database.inserts;
-    assert.equal(serviceInsert.params[4], expectedKind);
+    assert.equal(serviceInsert.params[4], "Planos en PDF y DWG.");
+    assert.equal(serviceInsert.params[5], expectedKind);
     assert.deepEqual(unitInsert.params, [7, 1, body.measurementUnitId, null, null, body.referenceRate === "850.50" ? "850.50" : "14.00"]);
     assert.match(versionInsert.sql, /insert into public\.service_versions/);
     assert.equal(versionInsert.params.includes(1), true, "Versión 1");

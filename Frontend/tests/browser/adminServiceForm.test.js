@@ -399,6 +399,7 @@ test("unidad: un único combobox con búsqueda en el campo, símbolo y categorí
     name: "Servicio de prueba del formulario",
     kind: "individual",
     description: "Descripción de prueba del formulario.",
+    scopeAndDeliverables: "Planos en PDF y DWG.",
     measurementUnitId: 13,
     unitDenominationId: 13,
     referenceRate: "12.50",
@@ -883,6 +884,7 @@ for (const theme of ["light", "dark"]) {
       name: "Canalización — Por metro lineal",
       kind: "individual",
       description: "Canalización de instalaciones por metro lineal.",
+      scopeAndDeliverables: "Planos y cómputos en PDF.",
       measurementUnitId: 6,
       referenceRate: "13.00",
     });
@@ -1341,6 +1343,7 @@ for (const [unitLabel, measurementUnitId, unitDenominationId] of [["m² de const
       name: "Residencial de prueba",
       kind: "turnkey",
       description: "Proyecto residencial llave en mano.",
+      scopeAndDeliverables: "Planos ejecutivos y supervisión en PDF.",
       measurementUnitId,
       unitDenominationId,
       referenceRate: "850.00",

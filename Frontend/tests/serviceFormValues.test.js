@@ -75,7 +75,12 @@ test("una unidad: alta de una variante con la base sola y edición que conserva 
   const space = { ...VALID_DRAFT, name: "Modelado 3D & Renders — Por espacio", measurementUnitId: SPACE.id, referenceRate: "320.00" };
   assert.deepEqual(validateServiceDraft(space, { availableBases: BASES, availableDenominations: [] }), {});
   assert.deepEqual(toCreateServicePayload(space), {
-    name: "Modelado 3D & Renders — Por espacio", kind: "individual", description: "Descripción breve.", measurementUnitId: 39, referenceRate: "320.00",
+    name: "Modelado 3D & Renders — Por espacio",
+    kind: "individual",
+    description: "Descripción breve.",
+    scopeAndDeliverables: "Planos y especificaciones en PDF.",
+    measurementUnitId: 39,
+    referenceRate: "320.00",
   });
   const draft = createServiceDraft(PERMITS);
   assert.equal("presentationLabel" in draft, false, "El borrador no edita el texto comercial");
@@ -103,7 +108,8 @@ test("validación: campos obligatorios, límites del contrato y tarifa NUMERIC(1
     { requireDescription: false, requireScopeAndDeliverables: false },
   ), {});
   assert.ok(validateServiceDraft({ ...REGISTERED, name: "x".repeat(151) }).name);
-  assert.ok(validateServiceDraft({ ...REGISTERED, description: "x".repeat(2001) }).description);
+  assert.ok(validateServiceDraft({ ...REGISTERED, description: "x".repeat(501) }).description);
+  assert.equal(validateServiceDraft({ ...REGISTERED, description: "x".repeat(500) }).description, undefined);
   assert.ok(validateServiceDraft({ ...REGISTERED, scopeAndDeliverables: "x".repeat(2001) }).scopeAndDeliverables);
   for (const rate of ["0", "12", "12.5", "12.50", "999999999999.99"]) assert.deepEqual(validateServiceDraft({ ...REGISTERED, referenceRate: rate }), {}, rate);
   for (const rate of ["-1", "12.345", "1e3", "1,5", "1234567890123", "12."]) assert.ok(validateServiceDraft({ ...REGISTERED, referenceRate: rate }).referenceRate, rate);
@@ -127,7 +133,12 @@ test("unidad: una base activa sin denominación es válida, como admite el backe
   assert.deepEqual(validateServiceDraft(REGISTERED), {});
   // La base sola viaja sin denominación.
   assert.deepEqual(toCreateServicePayload({ ...VALID_DRAFT, measurementUnitId: 6 }), {
-    name: "Servicio", kind: "individual", description: "Descripción breve.", measurementUnitId: 6, referenceRate: "12.50",
+    name: "Servicio",
+    kind: "individual",
+    description: "Descripción breve.",
+    scopeAndDeliverables: "Planos y especificaciones en PDF.",
+    measurementUnitId: 6,
+    referenceRate: "12.50",
   });
 });
 
@@ -156,15 +167,27 @@ test("tarifa: comparación canónica como texto, sin Number", () => {
   assert.equal(canonicalRate("999999999999.99"), "999999999999.99");
 });
 
-test("alta: con la modalidad elegida, sin código, sin descripción vacía y con la tarifa tal como se escribió", () => {
-  assert.deepEqual(toCreateServicePayload({ ...VALID_DRAFT, name: "  Servicio  ", description: "   ", referenceRate: " 12.50 " }), {
-    name: "Servicio", kind: "individual", measurementUnitId: 1, referenceRate: "12.50",
+test("alta: con modalidad, descripción breve, alcance & entregables, sin código y con la tarifa tal como se escribió", () => {
+  assert.deepEqual(toCreateServicePayload({
+    ...VALID_DRAFT, name: "  Servicio  ", description: "  Breve  ", scopeAndDeliverables: "  PDF y DWG  ", referenceRate: " 12.50 ",
+  }), {
+    name: "Servicio",
+    kind: "individual",
+    description: "Breve",
+    scopeAndDeliverables: "PDF y DWG",
+    measurementUnitId: 1,
+    referenceRate: "12.50",
   });
   assert.deepEqual(toCreateServicePayload({ ...VALID_DRAFT, kind: "turnkey", description: " Texto ", unitDenomination: { id: 10 } }), {
-    name: "Servicio", kind: "turnkey", description: "Texto", measurementUnitId: 1, unitDenominationId: 10, referenceRate: "12.50",
+    name: "Servicio",
+    kind: "turnkey",
+    description: "Texto",
+    scopeAndDeliverables: "Planos y especificaciones en PDF.",
+    measurementUnitId: 1,
+    unitDenominationId: 10,
+    referenceRate: "12.50",
   });
   assert.equal("code" in toCreateServicePayload(VALID_DRAFT), false);
-  assert.equal("scopeAndDeliverables" in toCreateServicePayload(VALID_DRAFT), false, "No viaja hasta que el backend incorpore el campo");
 });
 
 test("edición: solo campos cambiados con expectedVersion; la base arrastra la denominación", () => {
@@ -172,13 +195,16 @@ test("edición: solo campos cambiados con expectedVersion; la base arrastra la d
   assert.equal(toUpdateServiceChanges(draft, SERVICE), null, "Sin cambios no hay petición");
   assert.equal(toUpdateServiceChanges({ ...draft, referenceRate: "14" }, SERVICE), null, "14 equivale a 14.00");
   assert.deepEqual(toUpdateServiceChanges({ ...draft, referenceRate: "15.5" }, SERVICE), { expectedVersion: 3, referenceRate: "15.5" });
-  assert.deepEqual(toUpdateServiceChanges({ ...draft, description: "  " }, SERVICE), { expectedVersion: 3, description: null });
+  assert.deepEqual(toUpdateServiceChanges({ ...draft, description: "  Nueva descripción  " }, SERVICE), { expectedVersion: 3, description: "Nueva descripción" });
+  assert.deepEqual(toUpdateServiceChanges({ ...draft, scopeAndDeliverables: "  Planos en PDF, DWG y RVT.  " }, SERVICE), {
+    expectedVersion: 3, scopeAndDeliverables: "Planos en PDF, DWG y RVT.",
+  });
   assert.deepEqual(toUpdateServiceChanges({ ...draft, unitDenomination: null }, SERVICE), { expectedVersion: 3, unitDenominationId: null });
   assert.deepEqual(toUpdateServiceChanges({ ...draft, measurementUnitId: 13, unitDenomination: { id: 20 } }, SERVICE), {
     expectedVersion: 3, measurementUnitId: 13, unitDenominationId: 20,
   });
-  // Una descripción guardada con espacios exteriores no cuenta como cambio.
-  assert.equal(toUpdateServiceChanges(draft, { ...SERVICE, description: " Primera propuesta. " }), null);
+  // Una descripción o alcance guardado con espacios exteriores no cuenta como cambio.
+  assert.equal(toUpdateServiceChanges(draft, { ...SERVICE, description: " Primera propuesta. ", scopeAndDeliverables: " Planos en PDF y DWG. " }), null);
   // La modalidad precargada no viaja; solo un cambio explícito la envía.
   assert.equal("kind" in (toUpdateServiceChanges({ ...draft, name: "Otro" }, SERVICE) ?? {}), false);
   assert.deepEqual(toUpdateServiceChanges({ ...draft, kind: "individual" }, SERVICE), { expectedVersion: 3, kind: "individual" });

@@ -839,9 +839,10 @@ model measurement_unit_denominations {
 model services {
   id                  BigInt             @id @default(autoincrement())
   code                String             @unique(map: "uq_services_code") @db.VarChar(30)
-  name                String             @db.VarChar(150)
-  description         String?
-  kind                service_kind       @default(individual)
+  name                   String             @db.VarChar(150)
+  description            String?
+  scope_and_deliverables String?
+  kind                   service_kind       @default(individual)
   measurement_unit_id BigInt
   reference_rate      Decimal            @db.Decimal(14, 2)
   currency_code       String             @default("USD") @db.Char(3)
@@ -875,9 +876,10 @@ model service_versions {
   service_id           BigInt            @unique(map: "uq_service_versions_current", where: raw("is_current"))
   version_number       Int
   code                 String            @db.VarChar(30)
-  name                 String            @db.VarChar(150)
-  description          String?
-  kind                 service_kind
+  name                   String            @db.VarChar(150)
+  description            String?
+  scope_and_deliverables String?
+  kind                   service_kind
   measurement_unit_id  BigInt
   unit_code            String            @db.VarChar(30)
   unit_name            String            @db.VarChar(80)

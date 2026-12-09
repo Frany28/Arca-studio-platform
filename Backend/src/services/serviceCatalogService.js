@@ -224,6 +224,7 @@ export async function createService({ payload, user }) {
         currency: SERVICE_CURRENCY,
         id,
         description: payload.description ?? null,
+        scopeAndDeliverables: payload.scopeAndDeliverables ?? null,
         unitDenominationId: unit.unitDenominationId,
         userId: user.id,
       });

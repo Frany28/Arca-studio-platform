@@ -4,7 +4,7 @@ import { SERVICE_UNIT_POSITION, formatUnitOptionLabel } from "../domain/serviceU
 import { toContainsPattern } from "../utils/sqlPatterns.js";
 
 const SERVICE_COLUMNS = `
-  s.id, s.code, s.name, s.description, s.kind, s.reference_rate, s.currency_code, s.is_active, s.sort_order,
+  s.id, s.code, s.name, s.description, s.scope_and_deliverables, s.kind, s.reference_rate, s.currency_code, s.is_active, s.sort_order,
   s.created_at, s.updated_at,
   u.id as unit_id, u.code as unit_code, u.name as unit_name, u.symbol as unit_symbol,
   u.allows_decimals as unit_allows_decimals, u.is_active as unit_is_active,
@@ -65,6 +65,7 @@ function toService(row) {
     name: row.name,
     presentationLabel,
     referenceRate: row.reference_rate,
+    scopeAndDeliverables: row.scope_and_deliverables ?? null,
     sortOrder: row.sort_order,
     unitDenomination,
     unitLabel: formatUnitOptionLabel({ denomination: unitDenomination?.denomination, presentationLabel, symbol: row.unit_symbol }),
@@ -178,7 +179,8 @@ export async function serviceCodeExists(client, code) {
  * @param {number} service.id - Id reservado con reserveServiceId.
  * @param {string} service.code - Código único en mayúsculas (enviado o generado).
  * @param {string} service.name - Nombre.
- * @param {string|null} service.description - Descripción opcional.
+ * @param {string|null} service.description - Descripción breve.
+ * @param {string|null} [service.scopeAndDeliverables] - Alcance y entregables del servicio.
  * @param {string} service.kind - Tipo de servicio.
  * @param {number} service.measurementUnitId - Unidad de medida.
  * @param {number|null} service.unitDenominationId - Denominación opcional de esa unidad.
@@ -192,13 +194,13 @@ export async function serviceCodeExists(client, code) {
 export async function insertServiceRecord(client, service) {
   const result = await client.query(
     `insert into public.services (
-       id, code, name, description, kind, measurement_unit_id, reference_rate, currency_code, is_active, sort_order,
+       id, code, name, description, scope_and_deliverables, kind, measurement_unit_id, reference_rate, currency_code, is_active, sort_order,
        created_by, updated_by, unit_denomination_id
-     ) values ($1, $2, $3, $4, $5, $6, $7::numeric, $8, $9, $10, $11, $11, $12)
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8::numeric, $9, $10, $11, $12, $12, $13)
      returning id`,
-    [service.id, service.code, service.name, service.description, service.kind, service.measurementUnitId,
-      service.referenceRate, service.currency, service.isActive, service.sortOrder, service.userId,
-      service.unitDenominationId ?? null],
+    [service.id, service.code, service.name, service.description, service.scopeAndDeliverables ?? null, service.kind,
+      service.measurementUnitId, service.referenceRate, service.currency, service.isActive, service.sortOrder,
+      service.userId, service.unitDenominationId ?? null],
   );
   return Number(result.rows[0].id);
 }
@@ -217,11 +219,12 @@ export async function insertServiceRecord(client, service) {
 export async function updateServiceRecord(client, serviceId, state, userId) {
   const result = await client.query(
     `update public.services
-     set name = $2, description = $3, kind = $4, measurement_unit_id = $5, reference_rate = $6::numeric,
-         is_active = $7, sort_order = $8, updated_by = $9, unit_denomination_id = $10, updated_at = now()
+     set name = $2, description = $3, scope_and_deliverables = $4, kind = $5, measurement_unit_id = $6,
+         reference_rate = $7::numeric, is_active = $8, sort_order = $9, updated_by = $10,
+         unit_denomination_id = $11, updated_at = now()
      where id = $1`,
-    [serviceId, state.name, state.description, state.kind, state.measurementUnitId, state.referenceRate,
-      state.isActive, state.sortOrder, userId, state.unitDenominationId ?? null],
+    [serviceId, state.name, state.description, state.scopeAndDeliverables ?? null, state.kind, state.measurementUnitId,
+      state.referenceRate, state.isActive, state.sortOrder, userId, state.unitDenominationId ?? null],
   );
   if (result.rowCount !== 1) throw new Error("service_catalog: el servicio bloqueado no se pudo actualizar.");
 }
@@ -286,11 +289,11 @@ export async function retireCurrentServiceVersion(client, serviceId) {
 export async function insertServiceVersionSnapshot(client, { changeNote, serviceId, userId, versionNumber }) {
   const result = await client.query(
     `insert into public.service_versions (
-       service_id, version_number, code, name, description, kind, measurement_unit_id, unit_code, unit_name,
+       service_id, version_number, code, name, description, scope_and_deliverables, kind, measurement_unit_id, unit_code, unit_name,
        unit_symbol, unit_allows_decimals, reference_rate, currency_code, is_active, sort_order, change_note, changed_by,
        unit_denomination_id, unit_denomination
      )
-     select s.id, $2, s.code, s.name, s.description, s.kind, u.id, u.code, u.name, u.symbol, u.allows_decimals,
+     select s.id, $2, s.code, s.name, s.description, s.scope_and_deliverables, s.kind, u.id, u.code, u.name, u.symbol, u.allows_decimals,
        s.reference_rate, s.currency_code, s.is_active, s.sort_order, $3, $4, d.id, d.denomination
      from public.services s
      inner join public.measurement_units u on u.id = s.measurement_unit_id
