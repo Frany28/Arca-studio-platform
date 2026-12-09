@@ -7,6 +7,28 @@ export const PROJECT_STATUS = Object.freeze({
   ARCHIVED: "archived",
 });
 
+// Transiciones operativas permitidas desde Gestión de proyectos tras finalizar la configuración
+// del draft: En espera ↔ En progreso y cierre a Finalizado.
+export const ALLOWED_ADMIN_PROJECT_STATUS_TRANSITIONS = Object.freeze({
+  [PROJECT_STATUS.PENDING]: Object.freeze([PROJECT_STATUS.IN_PROCESS]),
+  [PROJECT_STATUS.IN_PROCESS]: Object.freeze([PROJECT_STATUS.PENDING, PROJECT_STATUS.FINISHED]),
+});
+
+/**
+ * Comprueba si una transición administrativa de estado es válida en el flujo operativo.
+ * Impide saltar la configuración de un draft, reabrir un finalizado o alterar archivados sin desarchivar.
+ *
+ * @param {string|null|undefined} currentStatus - Estado actual del proyecto.
+ * @param {string|null|undefined} nextStatus - Estado destino solicitado.
+ * @returns {boolean} true si la transición está permitida.
+ */
+export function canTransitionProjectStatus(currentStatus, nextStatus) {
+  const normalizedCurrent = normalizeProjectStatus(currentStatus);
+  const normalizedNext = normalizeProjectStatus(nextStatus);
+  const allowed = ALLOWED_ADMIN_PROJECT_STATUS_TRANSITIONS[normalizedCurrent];
+  return Boolean(allowed && allowed.includes(normalizedNext));
+}
+
 // Motivo común del 409 PROJECT_DRAFT: un draft no admite archivos, comentarios ni responsables.
 export const PROJECT_DRAFT_READ_ONLY_MESSAGE =
   "El proyecto es un borrador (Draft): completa sus datos y actívalo antes de realizar cambios.";

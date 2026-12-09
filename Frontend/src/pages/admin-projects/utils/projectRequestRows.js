@@ -36,6 +36,7 @@ export function toProjectRequestRow(request) {
     kind: PROJECT_REQUEST_ROW_KIND,
     name: request.projectName,
     progress: 0,
+    quoteId: request.quoteId ?? null,
     requestId: request.id,
     requestStatus: request.status,
     status: "request",

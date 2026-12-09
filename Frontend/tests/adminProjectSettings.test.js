@@ -11,11 +11,23 @@ import {
 } from "../src/pages/admin-projects/utils/projectSettings.js";
 import {
   getProjectActionFeedback,
+  getProjectQuoteActionPath,
   getProjectRowActions,
 } from "../src/pages/admin-projects/utils/projectRowActions.js";
+import { toProjectRequestRow } from "../src/pages/admin-projects/utils/projectRequestRows.js";
+import { draftFromProjectRequest } from "../src/pages/admin-services-quotes/quote-editor/utils/quoteDraft.js";
+import {
+  getQuoteCreatePathForRequest,
+  parseQuoteRequestParam,
+} from "../src/pages/admin-services-quotes/utils/servicesQuotesTabs.js";
 
 const completedPublic = Object.freeze({ id: 1, name: "Casa Norte", status: "completed", isPublic: true });
+const pendingProject = Object.freeze({ id: 19, name: "Casa Este", status: "pending", isPublic: false, quoteId: null });
+const pendingQuoted = Object.freeze({ id: 20, name: "Casa Oeste", status: "pending", isPublic: false, quoteId: 66 });
 const inProcess = Object.freeze({ id: 2, name: "Torre Sur", status: "in_process", isPublic: false });
+const inProcessQuoted = Object.freeze({ id: 21, name: "Torre Sur", status: "in_process", isPublic: false, quoteId: 77 });
+const draftProject = Object.freeze({ id: 4, name: "Borrador", status: "draft", isPublic: false, quoteId: null });
+const draftQuoted = Object.freeze({ id: 5, name: "Borrador cotizado", status: "draft", isPublic: false, quoteId: 88 });
 const archived = Object.freeze({ id: 3, name: "Galpón", status: "archived", isPublic: false });
 
 test("Configuración: inicializa con los valores reales confirmados por el servidor", () => {
@@ -67,10 +79,47 @@ test("Configuración: opciones sin contrato quedan identificadas como pendientes
   assert.equal(getProjectSettingsOperation(completedPublic, draft), null);
 });
 
-test("Menú de fila: Cambiar visibilidad y Archivar; archivados ofrecen Desarchivar", () => {
-  assert.deepEqual(getProjectRowActions(inProcess).map(({ id, label }) => [id, label]), [["settings", "Cambiar visibilidad"], ["archive", "Archivar"]]);
-  assert.deepEqual(getProjectRowActions(archived).map(({ id, label }) => [id, label]), [["settings", "Cambiar visibilidad"], ["unarchive", "Desarchivar"]]);
+test("Menú de fila: refleja el flujo de 6 estados con cotización opcional y transiciones operativas", () => {
+  const requestRow = toProjectRequestRow({ id: 14, projectName: "Casa Sol", clientId: 7, clientName: "Ana", status: "pending_review", quoteId: null });
+  const quotedRequestRow = toProjectRequestRow({ id: 15, projectName: "Casa Luna", clientId: 7, clientName: "Ana", status: "pending_review", quoteId: 91 });
+
+  assert.deepEqual(getProjectRowActions(requestRow).map(({ id, label }) => [id, label]), [["quote", "Crear cotización"]]);
+  assert.deepEqual(getProjectRowActions(quotedRequestRow).map(({ id, label }) => [id, label]), [["quote", "Editar cotización"]]);
+  assert.deepEqual(getProjectRowActions(draftProject).map(({ id, label }) => [id, label]), [["quote", "Crear cotización"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(draftQuoted).map(({ id, label }) => [id, label]), [["quote", "Editar cotización"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(pendingProject).map(({ id, label }) => [id, label]), [["quote", "Crear cotización"], ["start_project", "Iniciar proyecto"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(pendingQuoted).map(({ id, label }) => [id, label]), [["quote", "Editar cotización"], ["start_project", "Iniciar proyecto"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(inProcess).map(({ id, label }) => [id, label]), [["quote", "Crear cotización"], ["pause_project", "Poner en espera"], ["finish_project", "Finalizar proyecto"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(inProcessQuoted).map(({ id, label }) => [id, label]), [["quote", "Editar cotización"], ["pause_project", "Poner en espera"], ["finish_project", "Finalizar proyecto"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(completedPublic).map(({ id, label }) => [id, label]), [["settings", "Cambiar visibilidad"], ["archive", "Archivar"]]);
+  assert.deepEqual(getProjectRowActions(archived).map(({ id, label }) => [id, label]), [["unarchive", "Desarchivar"]]);
   assert.ok(getProjectRowActions(inProcess).every((item) => typeof item.icon === "function" || typeof item.icon === "object"));
+
+  assert.equal(getProjectQuoteActionPath(requestRow), "/servicios-cotizaciones/cotizaciones/nueva?solicitud=14");
+  assert.equal(getProjectQuoteActionPath(quotedRequestRow), "/servicios-cotizaciones/cotizaciones/91/editar");
+  assert.equal(getProjectQuoteActionPath(draftProject), "/servicios-cotizaciones/cotizaciones/nueva?proyecto=4");
+  assert.equal(getProjectQuoteActionPath(pendingProject), "/servicios-cotizaciones/cotizaciones/nueva?proyecto=19");
+  assert.equal(getProjectQuoteActionPath(inProcessQuoted), "/servicios-cotizaciones/cotizaciones/77/editar");
+  assert.equal(getProjectActionFeedback({ action: "change_status", status: "in_process" }, pendingProject).title, "Proyecto iniciado");
+  assert.equal(getProjectActionFeedback({ action: "change_status", status: "pending" }, inProcess).title, "Proyecto en espera");
+  assert.equal(getProjectActionFeedback({ action: "change_status", status: "finished" }, inProcess).title, "Proyecto finalizado");
+});
+
+test("Cotización desde solicitud: ruta, parámetro y borrador inicial", () => {
+  assert.equal(getQuoteCreatePathForRequest(14), "/servicios-cotizaciones/cotizaciones/nueva?solicitud=14");
+  assert.equal(parseQuoteRequestParam(new URLSearchParams("solicitud=14")), "14");
+  assert.equal(parseQuoteRequestParam(new URLSearchParams("solicitud=0")), null);
+  assert.equal(parseQuoteRequestParam(new URLSearchParams("solicitud=abc")), null);
+  assert.deepEqual(
+    draftFromProjectRequest({ id: 14, projectName: "Casa Sol", clientId: 7, clientName: "Ana" }),
+    {
+      client: { id: 7, name: "Ana", profilePhotoUrl: "" },
+      lines: [],
+      notes: "",
+      project: { id: 14, kind: "existing", name: "Casa Sol", source: "request", status: "request" },
+    },
+  );
+  assert.equal(draftFromProjectRequest({ id: 14, projectName: "Sin cliente" }), null);
 });
 
 test("Feedback: éxito solo describe el resultado y el error conserva el mensaje del servidor", () => {

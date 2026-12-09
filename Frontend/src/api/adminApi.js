@@ -133,9 +133,9 @@ export const adminApi = {
     return withAdminAssigneeAvatars(payload);
   },
 
-  updateProjects({ action, isPublic, projectIds }) {
+  updateProjects({ action, isPublic, projectIds, status }) {
     return apiRequest("/admin/projects/bulk-action", {
-      body: JSON.stringify({ action, isPublic, projectIds }),
+      body: JSON.stringify({ action, isPublic, projectIds, status }),
       method: "PATCH",
     });
   },

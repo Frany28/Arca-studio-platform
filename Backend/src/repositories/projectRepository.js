@@ -86,6 +86,9 @@ function toProject(row) {
     progress: Number(row.progress),
     projectType: row.project_type,
     publicSlug: row.public_slug || null,
+    ...(row.latest_quote_id === undefined
+      ? {}
+      : { quoteId: row.latest_quote_id == null ? null : Number(row.latest_quote_id) }),
     startDate: row.start_date,
     state: row.state || null,
     status: normalizeProjectStatus(row.status),
@@ -385,6 +388,28 @@ export async function listProjectsForUser(
   const limitParam = params.length + 3;
   const thumbnail = buildProjectThumbnailSql(user, params.length + 4);
 
+  const isAdmin = user?.role?.code === "admin";
+  const latestQuoteSelect = isAdmin ? ",\n        latest_quote.quote_id as latest_quote_id" : "";
+  const latestQuoteJoin = isAdmin
+    ? `left join lateral (
+        select q.id as quote_id
+        from public.quote_versions v
+        inner join public.quotes q on q.id = v.quote_id
+        where v.is_current = true
+          and (
+            v.project_id = p.id
+            or v.project_request_id in (
+              select pr.id
+              from public.project_requests pr
+              where pr.converted_project_id = p.id
+                and pr.deleted_at is null
+            )
+          )
+        order by q.updated_at desc, q.id desc
+        limit 1
+      ) latest_quote on true`
+    : "";
+
   const result = await query(
     `
       select
@@ -423,7 +448,7 @@ export async function listProjectsForUser(
         (architect.profile_photo_url is not null) as architect_has_profile_photo,
         coalesce(employee_assignment.assignees, '[]'::json) as assigned_employees,
         image_version.file_id as image_file_id,
-        image_version.version_id as image_file_version_id
+        image_version.version_id as image_file_version_id${latestQuoteSelect}
       from public.projects p
       inner join public.clients c on c.id = p.client_id
       left join public.users architect on architect.id = p.assigned_architect_id
@@ -444,6 +469,7 @@ export async function listProjectsForUser(
           and employee.deleted_at is null
       ) employee_assignment on true
       ${thumbnail.sql}
+      ${latestQuoteJoin}
       where p.deleted_at is null
         and c.deleted_at is null
         and (${accessCondition})

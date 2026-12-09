@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getAvatarPresentation } from "../src/utils/avatarPresentation.js";
-import { getAssignees, getClient, getStatus, getStatusFilterId, STATUS_FILTER_ITEMS } from
-  "../src/pages/admin-dashboard/components/admin-active-projects/utils/adminProjectPresentation.js";
+import {
+  getAssignees,
+  getClient,
+  getStatus,
+  getStatusFilterId,
+  MANAGEMENT_STATUS_FILTER_ITEMS,
+  STATUS_FILTER_ITEMS,
+} from "../src/pages/admin-dashboard/components/admin-active-projects/utils/adminProjectPresentation.js";
 
 test("presentación de estados conserva aliases, temas y fallback", () => {
   const expected = {
     completed: ["Finalizado", "Success"], finished: ["Finalizado", "Success"],
     archived: ["Archivado", "Archived"], in_process: ["En progreso", "Info"],
-    in_review: ["En revisión", "Brand 2"], pending_approval: ["Solicitud", "Neutral"],
+    pending: ["En espera", "Neutral"], draft: ["Drafts", "Brand 1"],
+    pending_approval: ["Solicitud", "Neutral"],
     request: ["Solicitud", "Neutral"], unknown: ["Solicitud", "Neutral"],
   };
   for (const [status, [label, theme]] of Object.entries(expected)) {
@@ -17,11 +24,19 @@ test("presentación de estados conserva aliases, temas y fallback", () => {
   assert.deepEqual(getStatus({}), { label: "Solicitud", theme: "Neutral" });
 });
 
-test("catálogo de filtros conserva orden, IDs y aliases sin normalizar valores desconocidos", () => {
+test("catálogo de filtros conserva los estados reales aprobados sin in_review", () => {
   assert.deepEqual(STATUS_FILTER_ITEMS, [
-    { id: "in_process", label: "En progreso", type: "Checkbox" },
-    { id: "in_review", label: "En revisión", type: "Checkbox" },
     { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
+    { id: "pending", label: "En espera", type: "Checkbox" },
+    { id: "in_process", label: "En progreso", type: "Checkbox" },
+    { id: "finished", label: "Finalizado", type: "Checkbox" },
+    { id: "archived", label: "Archivado", type: "Checkbox" },
+  ]);
+  assert.deepEqual(MANAGEMENT_STATUS_FILTER_ITEMS, [
+    { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
+    { id: "draft", label: "Drafts", type: "Checkbox" },
+    { id: "pending", label: "En espera", type: "Checkbox" },
+    { id: "in_process", label: "En progreso", type: "Checkbox" },
     { id: "finished", label: "Finalizado", type: "Checkbox" },
     { id: "archived", label: "Archivado", type: "Checkbox" },
   ]);

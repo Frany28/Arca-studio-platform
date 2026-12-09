@@ -1,7 +1,11 @@
 import { useRef, useState } from "react";
 
 import { isArchivedProject } from "../../admin-dashboard/components/admin-active-projects/utils/adminProjectBulkActions.js";
-import { getProjectActionFeedback, PROJECT_ROW_ACTION_IDS } from "../utils/projectRowActions.js";
+import {
+  getProjectActionFeedback,
+  PROJECT_ROW_ACTION_IDS,
+  STATUS_ACTION_TARGETS,
+} from "../utils/projectRowActions.js";
 import {
   getProjectSettings,
   getProjectSettingsOperation,
@@ -22,9 +26,10 @@ import {
  * @param {Object} params - Dependencias del consumidor.
  * @param {(params: {action: string, projects: Object[], isPublic?: boolean}) => Promise<Object>} params.runProjectAction
  * Operación compartida de `useAdminProjectMutations`.
+ * @param {(row: Object) => void} [params.onQuoteAction] - Navegación a crear o editar cotización.
  * @returns {Object} Estado del diálogo, borrador, feedback y manejadores.
  */
-export function useProjectRowActions({ runProjectAction }) {
+export function useProjectRowActions({ runProjectAction, onQuoteAction }) {
   const [dialog, setDialog] = useState(null);
   const [draft, setDraft] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -46,12 +51,42 @@ export function useProjectRowActions({ runProjectAction }) {
   };
 
   /**
-   * Traduce la acción elegida en el menú de una fila al diálogo correspondiente.
+   * Ejecuta una transición operativa de estado directamente desde el menú de fila.
+   * @param {Object} project - Proyecto afectado.
+   * @param {{action: string, status: string}} operation - Operación de cambio de estado.
+   * @returns {Promise<void>} Finalización con aviso de éxito o error del servidor.
+   */
+  const runDirectOperation = async (project, operation) => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await runProjectAction({ ...operation, projects: [project] });
+      setFeedback({ id: Date.now(), ...getProjectActionFeedback(operation, project) });
+    } catch (operationError) {
+      setFeedback({ id: Date.now(), ...getProjectActionFeedback(operation, project, operationError) });
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  /**
+   * Traduce la acción elegida en el menú de una fila al diálogo o transición correspondiente.
    * @param {Object} project - Proyecto de la fila.
    * @param {{id: string}} item - Acción del ActionMenu.
    * @returns {void}
    */
   const handleRowAction = (project, item) => {
+    if (item.id === PROJECT_ROW_ACTION_IDS.quote) {
+      onQuoteAction?.(project);
+      return;
+    }
+    const nextStatus = STATUS_ACTION_TARGETS[item.id];
+    if (nextStatus) {
+      runDirectOperation(project, { action: "change_status", status: nextStatus });
+      return;
+    }
     if (item.id === PROJECT_ROW_ACTION_IDS.settings) openDialog("settings", project);
     else openDialog("archive", project);
   };

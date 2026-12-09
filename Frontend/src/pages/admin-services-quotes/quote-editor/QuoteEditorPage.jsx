@@ -5,7 +5,12 @@ import Breadcrumb from "../../../components/ui/Breadcrumb/Breadcrumb.jsx";
 import EmptyState from "../../../components/ui/EmptyState/EmptyState.jsx";
 import Loader from "../../../components/ui/Loader/Loader.jsx";
 import { useQuoteDetail } from "../hooks/useQuoteDetail.js";
-import { getQuoteCreatePath, getQuotesListPath, parseQuoteProjectParam } from "../utils/servicesQuotesTabs.js";
+import {
+  getQuoteCreatePath,
+  getQuotesListPath,
+  parseQuoteProjectParam,
+  parseQuoteRequestParam,
+} from "../utils/servicesQuotesTabs.js";
 import QuoteEditorForm from "./components/QuoteEditorForm.jsx";
 import { useQuoteProjectPrefill } from "./hooks/useQuoteProjectPrefill.js";
 import { EMPTY_QUOTE_DRAFT, draftFromQuote } from "./utils/quoteDraft.js";
@@ -35,7 +40,9 @@ function QuoteEditorPage({ catalog, mode, onSaved }) {
   const editing = mode === "edit";
   const detail = useQuoteDetail(editing ? quoteId : null);
   const prefillProjectId = editing ? null : parseQuoteProjectParam(searchParams);
-  const prefill = useQuoteProjectPrefill(prefillProjectId);
+  const prefillRequestId = editing || prefillProjectId ? null : parseQuoteRequestParam(searchParams);
+  const prefill = useQuoteProjectPrefill(prefillProjectId, prefillRequestId);
+  const isRequestPrefill = Boolean(prefillRequestId);
   const quote = detail.quote;
   const currentLabel = editing ? (quote ? `N.° ${quote.code}` : "Cotización") : "Nueva cotización";
   const exitToList = () => navigate(QUOTES_LIST_PATH);
@@ -80,20 +87,22 @@ function QuoteEditorPage({ catalog, mode, onSaved }) {
       />
     );
   } else if (prefill.loading) {
-    body = <Loader preset="quoteEditor" label="Cargando proyecto de la cotización" />;
+    body = <Loader preset="quoteEditor" label={isRequestPrefill ? "Cargando solicitud de la cotización" : "Cargando proyecto de la cotización"} />;
   } else if (prefill.error) {
     // Continuar sin el parámetro abre el alta vacía; no se elige otro proyecto en silencio.
     const startEmpty = () => navigate(getQuoteCreatePath(), { replace: true });
     body = (
       <EmptyState
-        title={prefill.notFound ? "El proyecto no está disponible" : "No se pudo cargar el proyecto"}
+        title={prefill.notFound
+          ? (isRequestPrefill ? "La solicitud no está disponible" : "El proyecto no está disponible")
+          : (isRequestPrefill ? "No se pudo cargar la solicitud" : "No se pudo cargar el proyecto")}
         description={prefill.error.message}
         size="S"
         showFeaturedIcon={false}
         showActions
         showSecondaryAction
-        primaryActionLabel={prefill.notFound ? "Crear sin proyecto" : "Reintentar"}
-        secondaryActionLabel={prefill.notFound ? "Volver a cotizaciones" : "Crear sin proyecto"}
+        primaryActionLabel={prefill.notFound ? (isRequestPrefill ? "Crear sin solicitud" : "Crear sin proyecto") : "Reintentar"}
+        secondaryActionLabel={prefill.notFound ? "Volver a cotizaciones" : (isRequestPrefill ? "Crear sin solicitud" : "Crear sin proyecto")}
         onPrimaryAction={prefill.notFound ? startEmpty : prefill.reload}
         onSecondaryAction={prefill.notFound ? exitToList : startEmpty}
         className="min-h-[320px]"
@@ -102,7 +111,8 @@ function QuoteEditorPage({ catalog, mode, onSaved }) {
   } else {
     let formKey = "create";
     if (quote) formKey = `${quote.id}:${quote.currentVersion}`;
-    else if (prefill.draft) formKey = `create:project-${prefillProjectId}`;
+    else if (prefill.draft && prefillProjectId) formKey = `create:project-${prefillProjectId}`;
+    else if (prefill.draft && prefillRequestId) formKey = `create:request-${prefillRequestId}`;
     body = (
       <QuoteEditorForm
         // Cada versión leída reinicia el borrador: un conflicto recargado parte del contenido vigente.

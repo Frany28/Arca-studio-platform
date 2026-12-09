@@ -25,7 +25,7 @@ import { useProjectRowActions } from "./hooks/useProjectRowActions.js";
 import { getAdminProjectMetrics } from "./utils/adminProjectMetrics.js";
 import { sortByNewestCreation } from "./utils/adminProjectRowOrder.js";
 import { isProjectRequestRow } from "./utils/projectRequestRows.js";
-import { getProjectRowActions } from "./utils/projectRowActions.js";
+import { getProjectQuoteActionPath, getProjectRowActions } from "./utils/projectRowActions.js";
 
 const NUMBER_FORMATTER = new Intl.NumberFormat("es-VE");
 // Contexto de regreso del formulario «Editar solicitud» y de su consulta (breadcrumb y «Volver»).
@@ -58,7 +58,13 @@ export default function AdminProjectsPage() {
   // Los indicadores de proyecto se derivan de la colección local reconciliada; Solicitudes
   // no depende de estas acciones, por eso no se refrescan métricas tras cada operación.
   const { updateProjectAssignees, runProjectAction } = useAdminProjectMutations({ setProjects });
-  const rowActions = useProjectRowActions({ runProjectAction });
+  const rowActions = useProjectRowActions({
+    runProjectAction,
+    onQuoteAction: (row) => {
+      const targetPath = getProjectQuoteActionPath(row);
+      if (targetPath) navigate(targetPath);
+    },
+  });
   const { requestRows, requestsError, requestsLoading, updateRequestAssignees } = useAdminProjectRequestRows({
     enabled: Boolean(user), requestKey,
   });
@@ -96,7 +102,7 @@ export default function AdminProjectsPage() {
         variant="management" projects={tableRows} loading={projectsLoading || requestsLoading} error={projectsError}
         assignees={adminAssignees} assigneesLoading={adminAssigneesLoading}
         onProjectAssigneesChange={(row, assignees) => (isProjectRequestRow(row) ? updateRequestAssignees(row, assignees) : updateProjectAssignees(row, assignees))}
-        getProjectActions={(row) => (isProjectRequestRow(row) ? [] : getProjectRowActions(row))} onProjectAction={rowActions.handleRowAction}
+        getProjectActions={getProjectRowActions} onProjectAction={rowActions.handleRowAction}
         onOpenProject={(row) => navigate(isProjectRequestRow(row) ? getAdminProjectRequestPath(row.requestId) : getProjectPath(row))}
         canEditProject={(row) => isProjectRequestRow(row) || row.status === "draft"}
         onEditProject={(row) => isProjectRequestRow(row)

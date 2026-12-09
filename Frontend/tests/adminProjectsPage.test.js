@@ -15,9 +15,11 @@ test("Gestión: indicadores incluyen toda la colección y aliases históricos si
 });
 
 test("Gestión: etiquetas específicas conservan los estados y la presentación del dashboard", () => {
-  for (const [status, label] of [["pending", "En espera"], ["request", "Solicitud"], ["pending_approval", "Solicitud"]]) {
+  assert.deepEqual(getStatus(Object.freeze({ status: "pending" }), "management"), { label: "En espera", theme: "Neutral" });
+  assert.deepEqual(getStatus(Object.freeze({ status: "pending" })), { label: "En espera", theme: "Neutral" });
+  for (const status of ["request", "pending_approval"]) {
     const project = Object.freeze({ status });
-    assert.equal(getStatus(project, "management").label, label);
+    assert.equal(getStatus(project, "management").label, "Solicitud");
     assert.deepEqual(getStatus(project), { label: "Solicitud", theme: "Neutral" });
   }
   assert.deepEqual(getStatus({ status: "finished" }, "management"), getStatus({ status: "finished" }));

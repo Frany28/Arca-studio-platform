@@ -44,20 +44,22 @@ export function useAdminProjectMutations({ setProjects, onProjectsChanged }) {
   };
 
   /**
-   * Ejecuta archive, unarchive o change_visibility con el contrato bulk-action existente.
+   * Ejecuta archive, unarchive, change_visibility o change_status con el contrato bulk-action.
    * Fusiona en la colección únicamente los proyectos devueltos por el servidor.
-   * @param {Object} params - Acción del contrato, proyectos afectados e isPublic explícito.
-   * @param {"archive"|"change_visibility"|"unarchive"} params.action - Acción administrativa.
+   * @param {Object} params - Acción del contrato, proyectos afectados y parámetros específicos.
+   * @param {"archive"|"change_status"|"change_visibility"|"unarchive"} params.action - Acción administrativa.
    * @param {Object[]} params.projects - Proyectos cuyo ID se envía.
    * @param {boolean} [params.isPublic] - Visibilidad requerida por change_visibility.
+   * @param {"pending"|"in_process"|"finished"} [params.status] - Estado destino para change_status.
    * @returns {Promise<Object>} Respuesta de la API administrativa.
    * @throws {Error} Propaga fallos de validación, reglas de negocio o red.
    */
-  const runProjectAction = async ({ action, projects, isPublic }) => {
+  const runProjectAction = async ({ action, projects, isPublic, status }) => {
     const data = await api.admin.updateProjects({
       action,
       isPublic: action === "change_visibility" ? isPublic : undefined,
       projectIds: projects.map((project) => Number(project.id)),
+      status: action === "change_status" ? status : undefined,
     });
     const updatedProjects = new Map(
       (data.projects || []).map((project) => [Number(project.id), project]),

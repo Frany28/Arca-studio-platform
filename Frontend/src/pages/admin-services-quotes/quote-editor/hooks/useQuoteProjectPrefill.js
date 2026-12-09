@@ -1,54 +1,78 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../../../../api/http.js";
-import { draftFromProject } from "../utils/quoteDraft.js";
+import { draftFromProject, draftFromProjectRequest } from "../utils/quoteDraft.js";
 
-const EMPTY = Object.freeze({ draft: null, error: null, projectId: null });
+const EMPTY = Object.freeze({ draft: null, error: null, targetKey: null });
 
 /**
- * Borrador inicial de «Nueva cotización» para un proyecto existente (`?proyecto=`): lee el
- * proyecto con `GET /projects/:id` (sin paginar archivos más allá de uno, porque solo se usan
- * nombre y cliente) y lo traduce a cliente + proyecto del borrador. No crea la cotización ni
- * cambia el proyecto: el administrador completa los conceptos y guarda con el flujo existente.
+ * Borrador inicial de «Nueva cotización» para un proyecto existente (`?proyecto=`) o una
+ * solicitud abierta (`?solicitud=`): lee el destino vigente y lo traduce a cliente + proyecto
+ * del borrador. No crea la cotización ni modifica el origen.
  *
- * Sin caché: cada apertura lee el proyecto vigente. Cambiar de proyecto o desmontar aborta la
- * lectura anterior y un resultado de otro proyecto nunca se devuelve.
+ * Sin caché: cada apertura lee el destino vigente. Cambiar de origen o desmontar aborta la
+ * lectura anterior y un resultado de otro origen nunca se devuelve.
  *
- * @param {string|null} projectId - Proyecto a precargar; null no lee nada.
+ * @param {string|null} projectId - Proyecto a precargar; null si no aplica.
+ * @param {string|null} [requestId=null] - Solicitud abierta a precargar; null si no aplica.
  * @returns {{draft: Object|null, loading: boolean, error: {message: string, status?: number}|null,
  *   notFound: boolean, reload: () => void}} Estado de la lectura y borrador resultante.
  */
-export function useQuoteProjectPrefill(projectId) {
+export function useQuoteProjectPrefill(projectId, requestId = null) {
   const [state, setState] = useState(EMPTY);
   const [requestKey, setRequestKey] = useState(0);
+  const targetKey = projectId !== null
+    ? `project:${projectId}`
+    : requestId !== null
+      ? `request:${requestId}`
+      : null;
 
   useEffect(() => {
-    if (projectId === null) return undefined;
+    if (targetKey === null) return undefined;
     const controller = new AbortController();
-    api.projects.getById({ filesLimit: 1, projectId, signal: controller.signal })
+    const isRequest = projectId === null && requestId !== null;
+    const fetchTarget = isRequest
+      ? api.admin.getProjectRequest({ projectRequestId: requestId, signal: controller.signal })
+      : api.projects.getById({ filesLimit: 1, projectId, signal: controller.signal });
+
+    fetchTarget
       .then((payload) => {
         if (controller.signal.aborted) return;
-        const draft = draftFromProject(payload?.project);
+        const draft = isRequest
+          ? draftFromProjectRequest(payload?.projectRequest)
+          : draftFromProject(payload?.project);
         setState(draft
-          ? { draft, error: null, projectId }
-          : { draft: null, error: { message: "El proyecto no indica su cliente.", status: 404 }, projectId });
+          ? { draft, error: null, targetKey }
+          : {
+              draft: null,
+              error: {
+                message: isRequest
+                  ? "La solicitud no indica su cliente."
+                  : "El proyecto no indica su cliente.",
+                status: 404,
+              },
+              targetKey,
+            });
       })
       .catch((error) => {
         if (error?.name === "AbortError" || controller.signal.aborted) return;
         setState({
           draft: null,
-          error: { message: error?.message || "No se pudo cargar el proyecto.", status: error?.status },
-          projectId,
+          error: {
+            message: error?.message || (isRequest ? "No se pudo cargar la solicitud." : "No se pudo cargar el proyecto."),
+            status: error?.status,
+          },
+          targetKey,
         });
       });
     return () => controller.abort();
-  }, [projectId, requestKey]);
+  }, [projectId, requestId, requestKey, targetKey]);
 
-  const current = state.projectId === projectId ? state : EMPTY;
+  const current = state.targetKey === targetKey ? state : EMPTY;
   return {
     draft: current.draft,
     error: current.error,
-    loading: projectId !== null && current.projectId !== projectId,
+    loading: targetKey !== null && current.targetKey !== targetKey,
     notFound: current.error?.status === 404,
     reload: () => {
       setState(EMPTY);

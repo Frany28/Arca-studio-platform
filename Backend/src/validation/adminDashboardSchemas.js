@@ -34,6 +34,11 @@ export const adminProjectBulkActionSchema = z.object({
       isPublic: z.boolean(),
       projectIds,
     }).strict(),
+    z.object({
+      action: z.literal("change_status"),
+      status: z.enum(["pending", "in_process", "finished"]),
+      projectIds,
+    }).strict(),
     z.object({ action: z.literal("archive"), projectIds }).strict(),
     z.object({ action: z.literal("unarchive"), projectIds }).strict(),
   ]),

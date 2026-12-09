@@ -196,6 +196,30 @@ export function draftFromProject(project) {
 }
 
 /**
+ * Borrador de una cotización nueva para una solicitud abierta: su cliente y la propia solicitud,
+ * sin conceptos ni observaciones. Usa solo los datos que devuelve `GET /admin/project-requests/:id`;
+ * el backend vuelve a validar cliente y solicitud al guardar.
+ *
+ * @param {{id: number, projectName: string, clientId?: number, clientName?: string|null}} request - Solicitud leída.
+ * @returns {Object|null} Borrador, o null si la solicitud no identifica a su cliente.
+ */
+export function draftFromProjectRequest(request) {
+  if (request?.id == null || request.clientId == null) return null;
+  return {
+    ...EMPTY_QUOTE_DRAFT,
+    client: { id: request.clientId, name: request.clientName || "", profilePhotoUrl: "" },
+    lines: [],
+    project: {
+      id: request.id,
+      kind: PROJECT_KIND.EXISTING,
+      name: request.projectName || "",
+      source: PROJECT_SOURCE.REQUEST,
+      status: "request",
+    },
+  };
+}
+
+/**
  * Normaliza un decimal escrito para enviarlo a la API (coma decimal a punto, sin espacios). Un
  * valor inválido se envía tal cual: el servidor responde con el error en su campo.
  *

@@ -2,29 +2,32 @@ import { getAvatarPresentation } from "../../../../../utils/avatarPresentation.j
 import { DRAFT_PROJECT_STATUS, FINISHED_PROJECT_STATUS, normalizeProjectStatus } from "../../../../../utils/projectStatus.js";
 
 const STATUS_DETAILS = {
-  // Proyecto preliminar (estado real de PostgreSQL) creado desde una cotización.
+  // Proyecto preliminar (estado real de PostgreSQL) creado desde una solicitud aprobada o manualmente.
   [DRAFT_PROJECT_STATUS]: { label: "Drafts", theme: "Brand 1" },
   [FINISHED_PROJECT_STATUS]: { label: "Finalizado", theme: "Success" },
   archived: { label: "Archivado", theme: "Archived" },
   in_process: { label: "En progreso", theme: "Info" },
-  in_review: { label: "En revisión", theme: "Brand 2" },
+  pending: { label: "En espera", theme: "Neutral" },
   pending_approval: { label: "Solicitud", theme: "Neutral" },
   request: { label: "Solicitud", theme: "Neutral" },
 };
 
 export const STATUS_FILTER_ITEMS = [
-  { id: "in_process", label: "En progreso", type: "Checkbox" },
-  { id: "in_review", label: "En revisión", type: "Checkbox" },
   { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
+  { id: "pending", label: "En espera", type: "Checkbox" },
+  { id: "in_process", label: "En progreso", type: "Checkbox" },
   { id: FINISHED_PROJECT_STATUS, label: "Finalizado", type: "Checkbox" },
   { id: "archived", label: "Archivado", type: "Checkbox" },
 ];
 
-// Filtros propios de Gestión: «En espera» (pending) y «Drafts» (draft, proyectos preliminares).
+// Los 6 estados aprobados de Gestión de proyectos en orden de ciclo de vida.
 export const MANAGEMENT_STATUS_FILTER_ITEMS = [
-  ...STATUS_FILTER_ITEMS,
-  { id: "pending", label: "En espera", type: "Checkbox" },
+  { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
   { id: DRAFT_PROJECT_STATUS, label: "Drafts", type: "Checkbox" },
+  { id: "pending", label: "En espera", type: "Checkbox" },
+  { id: "in_process", label: "En progreso", type: "Checkbox" },
+  { id: FINISHED_PROJECT_STATUS, label: "Finalizado", type: "Checkbox" },
+  { id: "archived", label: "Archivado", type: "Checkbox" },
 ];
 
 /**

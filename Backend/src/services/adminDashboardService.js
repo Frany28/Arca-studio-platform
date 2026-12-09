@@ -40,22 +40,24 @@ export function loadAdminAssignees() {
 }
 
 /**
- * Coordina las acciones administrativas de visibilidad, archivo y recuperación de proyectos.
- * Traduce resultados transaccionales a errores públicos y exige finished para cambiar visibilidad.
+ * Coordina las acciones administrativas de visibilidad, estado operativo, archivo y recuperación.
+ * Traduce resultados transaccionales a errores públicos y aplica las transiciones válidas del dominio.
  *
  * @param {object} options - Opciones agrupadas necesarias para ejecutar la operación.
  * @param {unknown} options.action - Valor de `options.action` requerido por esta operación.
- * @param {boolean} options.isPublic - Valor de `options.isPublic` requerido por esta operación.
+ * @param {boolean} [options.isPublic] - Valor de `options.isPublic` requerido por `change_visibility`.
  * @param {Array<unknown>} options.projectIds - Valor de `options.projectIds` requerido por esta operación.
+ * @param {string} [options.status] - Estado destino requerido por `change_status`.
  * @param {string} options.userId - Valor de `options.userId` requerido por esta operación.
  * @returns {Promise<unknown>} Resultado producido por la operación.
  * @throws {Error} Cuando una validación o dependencia impide completar la operación.
  */
-export async function manageAdminProjects({ action, isPublic, projectIds, userId }) {
+export async function manageAdminProjects({ action, isPublic, projectIds, status, userId }) {
   const result = await applyAdminProjectBulkAction({
     action,
     isPublic,
     projectIds,
+    status,
     userId,
   });
 
@@ -70,6 +72,13 @@ export async function manageAdminProjects({ action, isPublic, projectIds, userId
     throw new ValidationError(
       "La visibilidad solo puede cambiarse en proyectos finalizados.",
       { projectIds: "Incluye al menos un proyecto no finalizado o archivado." },
+    );
+  }
+
+  if (result.outcome === "invalid_status_transition") {
+    throw new ValidationError(
+      "El cambio de estado solicitado no está permitido para uno o varios proyectos.",
+      { status: "Solo se permite pasar de En espera a En progreso, pausar a En espera o finalizar desde En progreso." },
     );
   }
 

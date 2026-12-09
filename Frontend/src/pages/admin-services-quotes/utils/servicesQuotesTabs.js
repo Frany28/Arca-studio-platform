@@ -49,6 +49,7 @@ export function getQuoteCreatePath() {
 // (por ejemplo, el creado al aprobar una solicitud). Solo identifica el proyecto: nombre y
 // cliente se leen del backend, y un enlace sin el parámetro abre el formulario vacío.
 export const QUOTE_PROJECT_PARAM = "proyecto";
+export const QUOTE_REQUEST_PARAM = "solicitud";
 
 /**
  * Ruta absoluta de «Nueva cotización» precargada con un proyecto existente.
@@ -61,6 +62,28 @@ export function getQuoteCreatePathForProject(projectId) {
 }
 
 /**
+ * Ruta absoluta de «Nueva cotización» precargada con una solicitud abierta.
+ *
+ * @param {number|string} requestId - Solicitud de proyecto de la cotización.
+ * @returns {string} `/servicios-cotizaciones/cotizaciones/nueva?solicitud=15`.
+ */
+export function getQuoteCreatePathForRequest(requestId) {
+  return `${getQuoteCreatePath()}?${new URLSearchParams({ [QUOTE_REQUEST_PARAM]: String(requestId) })}`;
+}
+
+/**
+ * Lee un ID entero positivo de un parámetro de consulta; cualquier otro valor se ignora.
+ *
+ * @param {URLSearchParams} searchParams - Consulta de la URL.
+ * @param {string} paramName - Nombre del parámetro.
+ * @returns {string|null} ID normalizado o null.
+ */
+function parsePositiveIdParam(searchParams, paramName) {
+  const value = searchParams?.get(paramName)?.trim() ?? "";
+  return /^[1-9]\d{0,15}$/.test(value) ? value : null;
+}
+
+/**
  * Lee el proyecto que precarga «Nueva cotización». Solo admite un ID entero positivo; cualquier
  * otro valor se ignora y el formulario empieza vacío.
  *
@@ -68,8 +91,18 @@ export function getQuoteCreatePathForProject(projectId) {
  * @returns {string|null} ID normalizado o null.
  */
 export function parseQuoteProjectParam(searchParams) {
-  const value = searchParams?.get(QUOTE_PROJECT_PARAM)?.trim() ?? "";
-  return /^[1-9]\d{0,15}$/.test(value) ? value : null;
+  return parsePositiveIdParam(searchParams, QUOTE_PROJECT_PARAM);
+}
+
+/**
+ * Lee la solicitud abierta que precarga «Nueva cotización». Solo admite un ID entero positivo;
+ * cualquier otro valor se ignora y el formulario empieza vacío.
+ *
+ * @param {URLSearchParams} searchParams - Consulta de la URL.
+ * @returns {string|null} ID normalizado o null.
+ */
+export function parseQuoteRequestParam(searchParams) {
+  return parsePositiveIdParam(searchParams, QUOTE_REQUEST_PARAM);
 }
 
 /**

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { createRateLimitQueryMock } from "./helpers/rateLimitQueryMock.js";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { isProjectFinalized, normalizeProjectStatus, PROJECT_STATUS } from "../src/domain/projectStatus.js";
+import {
+  canTransitionProjectStatus,
+  isProjectFinalized,
+  normalizeProjectStatus,
+  PROJECT_STATUS,
+} from "../src/domain/projectStatus.js";
 import { assertOperationallyMutableProjectState, assertProjectPublicationState } from "../src/services/projectMutationPolicy.js";
 
 // El transporte simulado nunca consulta la base configurada ni requiere dotenv.
@@ -197,4 +202,29 @@ test("permisos HTTP administrativos y validación bulk se mantienen antes de con
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { projects: [{ id: 18, status: "finished", isPublic: true, archived: false, archivedAt: null }] });
   assert.equal(transport.calls.at(-1).sql, "commit");
+});
+
+test("bulk-action change_status aplica transiciones operativas válidas y registra historial", async (context) => {
+  assert.equal(canTransitionProjectStatus("pending", "in_process"), true);
+  assert.equal(canTransitionProjectStatus("in_process", "pending"), true);
+  assert.equal(canTransitionProjectStatus("in_process", "finished"), true);
+  assert.equal(canTransitionProjectStatus("draft", "in_process"), false);
+  assert.equal(canTransitionProjectStatus("archived", "in_process"), false);
+  assert.equal(canTransitionProjectStatus("finished", "in_process"), false);
+
+  const transport = mockBulkTransport(context, [{ id: "18", status: "in_process", is_public: false }], {
+    updated: [{ id: "18", status: "finished", is_public: false, progress: 100 }],
+  });
+  const projects = await manageAdminProjects({ action: "change_status", status: "finished", projectIds: [18], userId: 2 });
+  assert.deepEqual(projects, [{ id: 18, status: "finished", isPublic: false, progress: 100, archived: false, archivedAt: null }]);
+  assert.equal(transport.calls.filter(({ sql }) => sql.includes("insert into public.project_status_history")).length, 1);
+  assert.equal(transport.calls.filter(({ sql }) => sql.includes("insert into public.audit_logs")).length, 1);
+  assert.equal(transport.calls.at(-1).sql, "commit");
+
+  const rejected = mockBulkTransport(context, [{ id: "19", status: "draft", is_public: false }]);
+  await assert.rejects(
+    manageAdminProjects({ action: "change_status", status: "in_process", projectIds: [19], userId: 2 }),
+    { code: "VALIDATION_ERROR", status: 400 },
+  );
+  assert.equal(rejected.calls.at(-1).sql, "rollback");
 });

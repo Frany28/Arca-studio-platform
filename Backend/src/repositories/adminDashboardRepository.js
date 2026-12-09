@@ -1,5 +1,10 @@
 import { pool, query } from "../config/db.js";
-import { isProjectFinalized, normalizeProjectStatus, PROJECT_STATUS } from "../domain/projectStatus.js";
+import {
+  canTransitionProjectStatus,
+  isProjectFinalized,
+  normalizeProjectStatus,
+  PROJECT_STATUS,
+} from "../domain/projectStatus.js";
 import { mapAdminDashboardMetrics } from "../utils/adminDashboardMetrics.js";
 import {
   mapAdminDashboardActivity,
@@ -69,18 +74,26 @@ function mapManagedProject(row = {}) {
     archivedAt: null,
     id: Number(row.id),
     isPublic: Boolean(row.is_public),
+    ...(row.progress === undefined ? {} : { progress: Number(row.progress) }),
     status: normalizeProjectStatus(row.status),
   };
 }
 
+const STATUS_HISTORY_NOTES = Object.freeze({
+  [PROJECT_STATUS.PENDING]: "Proyecto puesto en espera",
+  [PROJECT_STATUS.IN_PROCESS]: "Proyecto iniciado en progreso",
+  [PROJECT_STATUS.FINISHED]: "Proyecto marcado como finalizado",
+});
+
 /**
- * Aplica visibilidad, archivado o recuperación en una transacción con bloqueo de proyectos.
- * Exige finalización para visibilidad y conserva el estado previo al archivo, incluidos finished.
+ * Aplica visibilidad, cambio de estado operativo, archivado o recuperación bajo bloqueo.
+ * Valida las transiciones permitidas en el dominio y registra historial y auditoría en la misma transacción.
  *
  * @param {object} options - Opciones agrupadas necesarias para ejecutar la operación.
  * @param {unknown} options.action - Valor de `options.action` requerido por esta operación.
- * @param {boolean} options.isPublic - Valor de `options.isPublic` requerido por esta operación.
+ * @param {boolean} [options.isPublic] - Valor de `options.isPublic` requerido por `change_visibility`.
  * @param {Array<unknown>} options.projectIds - Valor de `options.projectIds` requerido por esta operación.
+ * @param {string} [options.status] - Estado destino requerido por `change_status`.
  * @param {string} options.userId - Valor de `options.userId` requerido por esta operación.
  * @returns {Promise<object>} Resultado producido por la operación.
  * @throws {Error} Cuando una validación o dependencia impide completar la operación.
@@ -89,6 +102,7 @@ export async function applyAdminProjectBulkAction({
   action,
   isPublic,
   projectIds,
+  status,
   userId,
 }) {
   const client = await pool.connect();
@@ -124,6 +138,16 @@ export async function applyAdminProjectBulkAction({
     }
 
     if (
+      action === "change_status"
+      && lockedResult.rows.some(
+        (project) => project.deleted_at || !canTransitionProjectStatus(project.status, status),
+      )
+    ) {
+      await client.query("rollback");
+      return { missingIds: [], outcome: "invalid_status_transition", projects: [] };
+    }
+
+    if (
       action === "unarchive"
       && lockedResult.rows.some((project) => project.status !== "archived")
     ) {
@@ -142,6 +166,17 @@ export async function applyAdminProjectBulkAction({
         returning id, status, archived_from_status, is_public, deleted_at
       `;
       updateParams = [projectIds, isPublic];
+    } else if (action === "change_status") {
+      updateSql = `
+        update public.projects
+        set
+          status = $2::public.project_status,
+          progress = case when $2::public.project_status = 'finished'::public.project_status then 100 else progress end,
+          updated_at = now()
+        where id = any($1::bigint[])
+        returning id, status, archived_from_status, is_public, progress, deleted_at
+      `;
+      updateParams = [projectIds, status];
     } else if (action === "archive") {
       updateSql = `
         update public.projects
@@ -182,6 +217,26 @@ export async function applyAdminProjectBulkAction({
 
     for (const project of updatedResult.rows) {
       const previous = previousById.get(Number(project.id));
+      if (action === "change_status") {
+        await client.query(
+          `
+            insert into public.project_status_history (
+              project_id,
+              changed_by,
+              previous_status,
+              new_status,
+              note
+            ) values ($1, $2, $3::public.project_status, $4::public.project_status, $5)
+          `,
+          [
+            project.id,
+            userId,
+            previous.status,
+            project.status,
+            STATUS_HISTORY_NOTES[project.status] || "Estado actualizado",
+          ],
+        );
+      }
       await client.query(
         `
           insert into public.audit_logs (

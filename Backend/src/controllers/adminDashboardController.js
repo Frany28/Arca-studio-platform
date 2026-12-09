@@ -136,6 +136,7 @@ export async function updateAdminProjects(req, res, next) {
       action: req.body.action,
       isPublic: req.body.isPublic,
       projectIds: req.body.projectIds,
+      status: req.body.status,
       userId: req.user.id,
     });
 

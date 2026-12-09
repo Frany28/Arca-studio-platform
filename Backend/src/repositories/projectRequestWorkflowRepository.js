@@ -55,6 +55,7 @@ const WORKFLOW_REQUEST_COLUMNS = `
         request.created_at,
         request.updated_at,
         answers_revision.revised_at as answers_revised_at,
+        latest_quote.quote_id as latest_quote_id,
         coalesce(assignment.assignees, '[]'::json) as assignees,
         coalesce(review.reviews, '[]'::json) as reviews,
         coalesce(attachment.files, '[]'::json) as files`;
@@ -131,7 +132,16 @@ function workflowRequestRelations() {
         where (file.project_request_id = request.id or file.origin_project_request_id = request.id)
           and file.deleted_at is null
           and file.status <> 'deleted'
-      ) attachment on true`;
+      ) attachment on true
+      left join lateral (
+        select q.id as quote_id
+        from public.quote_versions v
+        inner join public.quotes q on q.id = v.quote_id
+        where v.is_current = true
+          and v.project_request_id = request.id
+        order by q.updated_at desc, q.id desc
+        limit 1
+      ) latest_quote on true`;
 }
 
 /**
@@ -219,6 +229,7 @@ function toWorkflowRequest(row) {
     location: row.location,
     projectName: row.project_name,
     projectType: row.project_type,
+    quoteId: row.latest_quote_id == null ? null : Number(row.latest_quote_id),
     requestedBy: row.requested_by == null ? null : Number(row.requested_by),
     standRequirements: row.stand_requirements ?? null,
     rejectionReason: row.rejection_reason || null,
@@ -309,11 +320,11 @@ ${workflowRequestRelations()}
     params,
   );
 
-  // Gestión de proyectos muestra el cliente de cada solicitud; la cola del arquitecto no lo recibe.
+  // Gestión de proyectos muestra el cliente y la cotización de cada solicitud; la cola del arquitecto no los recibe.
   return pageResult(
     result.rows,
     limit,
-    (row) => (isAdmin ? toWorkflowRequest(row) : { ...toWorkflowRequest(row), clientName: null }),
+    (row) => (isAdmin ? toWorkflowRequest(row) : { ...toWorkflowRequest(row), clientName: null, quoteId: null }),
     (row) => [row.created_at_cursor, String(row.id)],
   );
 }
