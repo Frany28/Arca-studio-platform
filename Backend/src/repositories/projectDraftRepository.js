@@ -30,17 +30,35 @@ export async function reserveProjectId(client) {
  * @param {number} project.id - Id reservado.
  * @param {number} project.clientId - Cliente propietario.
  * @param {string} project.name - Nombre normalizado.
+ * @param {string|null} [project.projectType=null] - Tipo de proyecto opcional (`residential`, `commercial`, `corporate`, `advertising_stand`).
  * @param {string} project.publicSlug - Identificador público generado.
  * @param {number} project.userId - Administrador que lo crea.
- * @returns {Promise<{ id: number, name: string }>} Proyecto creado.
+ * @returns {Promise<{ id: number, name: string, projectType: string|null }>} Proyecto creado.
  */
-export async function insertDraftProject(client, { clientId, id, name, publicSlug, userId }) {
+export async function insertDraftProject(client, { clientId, id, name, projectType = null, publicSlug, userId }) {
   const result = await client.query(
-    `insert into public.projects (id, client_id, created_by, name, status, progress, is_public, has_plans, public_slug)
-     values ($1, $2, $3, $4, $5::public.project_status, 0, false, null, $6)
-     returning id, name`,
-    [id, clientId, userId, name, PROJECT_STATUS.DRAFT, publicSlug],
+    `insert into public.projects (id, client_id, created_by, name, project_type, status, progress, is_public, has_plans, public_slug)
+     values ($1, $2, $3, $4, $5::public.project_type, $6::public.project_status, 0, false, null, $7)
+     returning id, name, project_type`,
+    [id, clientId, userId, name, projectType, PROJECT_STATUS.DRAFT, publicSlug],
   );
   const row = result.rows[0];
-  return { id: Number(row.id), name: row.name };
+  return { id: Number(row.id), name: row.name, projectType: row.project_type ?? null };
+}
+
+/**
+ * Actualiza el tipo de proyecto de un proyecto existente dentro de la transacción de la cotización.
+ * Solo modifica `project_type` y `updated_at` sobre filas activas no eliminadas.
+ *
+ * @param {{ query: Function }} client - Cliente de la transacción en curso.
+ * @param {{ projectId: number, projectType: string }} options - Proyecto y tipo validado.
+ * @returns {Promise<void>}
+ */
+export async function updateProjectType(client, { projectId, projectType }) {
+  await client.query(
+    `update public.projects
+     set project_type = $2::public.project_type, updated_at = now()
+     where id = $1 and deleted_at is null`,
+    [projectId, projectType],
+  );
 }

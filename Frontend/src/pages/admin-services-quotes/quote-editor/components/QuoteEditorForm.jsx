@@ -243,11 +243,16 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         client={draft.client}
         clientField={clientField}
         projectField={projectField}
+        projectType={draft.projectType}
         errors={errors}
         disabled={submitting}
         onOpenNewUser={mode === "create" ? () => setNewUserOpen(true) : undefined}
         onClientChange={(client) => changeClient(client ? { id: client.id, name: client.name, profilePhotoUrl: client.profilePhotoUrl || "" } : null)}
         onProjectChange={changeProject}
+        onProjectTypeChange={(projectType) => {
+          submission.clearFieldError("projectType");
+          actions.setProjectType(projectType);
+        }}
       />
       <SectionDivider />
       <QuoteServicePicker

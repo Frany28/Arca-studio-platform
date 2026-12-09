@@ -131,6 +131,7 @@ export function getProjectDetail({
  * @param {object} options - Datos del proyecto.
  * @param {number} options.clientId - Cliente registrado y disponible.
  * @param {string} options.name - Nombre normalizado y validado (normalizeProjectName).
+ * @param {string|null} [options.projectType=null] - Tipo de proyecto opcional (`residential`, `commercial`, `corporate`, `advertising_stand`).
  * @param {number} options.userId - Administrador que guarda la cotización.
  * @param {number} [options.quoteId] - Cotización que origina el proyecto (auditoría).
  * @param {"quote"|"manual"} [options.origin="quote"] - Origen del borrador: una cotización o el alta
@@ -139,7 +140,7 @@ export function getProjectDetail({
  * @throws {ConflictError} PROJECT_NAME_ALREADY_EXISTS si el nombre ya existe en un proyecto o
  *   en una solicitud activa del cliente.
  */
-export async function createDraftProject(client, { clientId, name, origin = "quote", quoteId = null, userId }) {
+export async function createDraftProject(client, { clientId, name, origin = "quote", projectType = null, quoteId = null, userId }) {
   const existing = await findExistingProjectNameForClient(clientId, name, { executor: client });
   if (existing) {
     throw new ConflictError(
@@ -152,7 +153,7 @@ export async function createDraftProject(client, { clientId, name, origin = "quo
 
   const id = await reserveProjectId(client);
   const publicSlug = `${slugifyProjectName(name).slice(0, DRAFT_SLUG_BASE_MAX_LENGTH).replace(/-+$/, "")}-${id}`;
-  const project = await insertDraftProject(client, { clientId, id, name, publicSlug, userId });
+  const project = await insertDraftProject(client, { clientId, id, name, projectType, publicSlug, userId });
   // Árbol predeterminado del catálogo en la misma transacción: si algo falla después, el proyecto
   // y sus carpetas se revierten juntos.
   await ensureProjectSystemFolders(client, { createdBy: userId, projectId: project.id });
@@ -161,7 +162,7 @@ export async function createDraftProject(client, { clientId, name, origin = "quo
     description: origin === "manual" ? "Proyecto draft creado desde «Nuevo proyecto»" : "Proyecto draft creado al guardar una cotización",
     entityId: project.id,
     entityType: "project",
-    newValues: { clientId, name: project.name, quoteId, status: PROJECT_STATUS.DRAFT },
+    newValues: { clientId, name: project.name, ...(projectType ? { projectType } : {}), quoteId, status: PROJECT_STATUS.DRAFT },
     userId,
   }, client);
   return project;

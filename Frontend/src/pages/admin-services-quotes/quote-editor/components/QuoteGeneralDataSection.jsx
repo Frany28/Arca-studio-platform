@@ -2,9 +2,12 @@ import { Add, Edit2, Profile } from "iconsax-react";
 
 import Button from "../../../../components/ui/Button/Button.jsx";
 import DropdownMenu from "../../../../components/ui/DropdownMenu/DropdownMenu.jsx";
+import HintText from "../../../../components/ui/HintText/HintText.jsx";
 import Input from "../../../../components/ui/Input/Input.jsx";
 import Label from "../../../../components/ui/Label/Label.jsx";
-import { PROJECT_KIND, PROJECT_SOURCE, describeExistingProjectMatch, isNewClient } from "../utils/quoteDraft.js";
+import {
+  PROJECT_KIND, PROJECT_SOURCE, QUOTE_PROJECT_TYPE_OPTIONS, describeExistingProjectMatch, isNewClient,
+} from "../utils/quoteDraft.js";
 import QuoteEntityTagField from "./QuoteEntityTagField.jsx";
 
 // Mismo ancho base que QuoteEntityTagField (Figma 5771:451934: 320 px en escritorio, 100 % en móvil).
@@ -80,7 +83,10 @@ function describeNewClientName({ matches, newClientName }) {
  * @param {boolean} props.disabled - Bloquea los campos durante el guardado.
  * @returns {import("react").ReactElement} Sección.
  */
-function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClientChange, onOpenNewUser, onProjectChange, projectField }) {
+function QuoteGeneralDataSection({
+  client, clientField, disabled, errors, onClientChange, onOpenNewUser, onProjectChange, onProjectTypeChange,
+  projectField, projectType = "",
+}) {
   const newProject = describeNewProjectName(projectField);
   const newClient = isNewClient(client);
 
@@ -88,8 +94,9 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
     <section className="flex flex-col gap-[16px]" aria-labelledby="quote-general-data-title">
       <h2 id="quote-general-data-title" className="text-heading-5 text-[var(--color-text-300)]">Datos generales</h2>
       {/* Figma 5771:451934: 3 filas en max-w-[992px]. Los 4 campos nuevos permanecen deshabilitados hasta cerrar el diseño del PDF y su contrato en backend. */}
-      <div className="flex w-full max-w-[992px] flex-col gap-[12px]">
-        <div className="flex w-full flex-wrap items-end gap-[16px]">
+      <div className="flex w-full max-w-[992px] flex-col gap-[16px]">
+        {/* items-start + mt-[25px] (17 px de Label + 8 px de gap) mantiene «+ Nuevo usuario» alineado al input aunque se desplieguen sugerencias o avisos debajo. */}
+        <div className="flex w-full flex-wrap items-start gap-[16px]">
           <QuoteEntityTagField
             id="quote-client"
             label="Nombre del cliente"
@@ -119,6 +126,7 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
             iconLeft={<Add size="20" color="currentColor" />}
             showRightIcon={false}
             disabled={disabled || !onOpenNewUser}
+            className="sm:mt-[25px]"
             onClick={onOpenNewUser}
           >
             Nuevo usuario
@@ -149,19 +157,29 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
             explicitSelection
             disabled={disabled || !client}
           />
-          <div id="quote-project-type" className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectType">
-            <Label label="Tipo de proyecto" required information={false} state="Disabled" />
+          <div id="quote-project-type" className={FIELD_COLUMN_CLASS}>
+            <Label label="Tipo de proyecto" required information={false} state={disabled ? "Disabled" : "Default"} />
             <DropdownMenu
               type="Text"
-              label="Tipo de proyecto"
+              label="Selecciona el tipo de proyecto"
               supportingText=""
-              items={[]}
-              disabled
+              items={QUOTE_PROJECT_TYPE_OPTIONS}
+              selectedItemId={projectType || undefined}
+              interactive
+              disabled={disabled}
               rowHeightClassName="h-[35px]"
               contentPaddingClassName="px-[4px] py-[8px]"
-              className="w-full"
+              className={`w-full ${errors.projectType ? "border-[var(--color-danger-100)]" : ""}`}
               aria-label="Tipo de proyecto"
+              aria-invalid={errors.projectType ? true : undefined}
+              aria-describedby={errors.projectType ? "quote-project-type-error" : undefined}
+              onItemSelect={(item) => {
+                if (item.id !== projectType) onProjectTypeChange?.(item.id);
+              }}
             />
+            {errors.projectType ? (
+              <HintText id="quote-project-type-error" state="Error" hintText={errors.projectType} role="alert" className="w-full" />
+            ) : null}
           </div>
         </div>
         <div className="flex w-full flex-wrap items-start gap-[16px]">

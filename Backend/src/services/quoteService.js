@@ -20,6 +20,7 @@ import { ensureQuotePdf } from "./quotePdfService.js";
 import { calculateQuoteTotals } from "../domain/quoteTotals.js";
 import { insertPendingClientAccount } from "../repositories/adminUserRepository.js";
 import { insertAuditLog } from "../repositories/auditLogRepository.js";
+import { updateProjectType } from "../repositories/projectDraftRepository.js";
 import {
   findQuoteClient,
   findQuoteClientNameMatches,
@@ -464,7 +465,17 @@ export async function createQuote({ payload, user }) {
       // El draft (con su comprobación de nombre) se crea antes de escribir la cotización: un nombre
       // ocupado se rechaza sin escrituras previas, y el ROLLBACK revierte todo si algo falla después.
       const project = participants.project
-        ?? await createQuoteDraftProject(client, { clientId, name: payload.newProjectName, quoteId, userId: user.id });
+        ?? await createQuoteDraftProject(client, {
+          clientId,
+          name: payload.newProjectName,
+          projectType: payload.projectType ?? null,
+          quoteId,
+          userId: user.id,
+        });
+      // Si se eligió un proyecto existente y se indicó tipo de proyecto, se guarda en `projects.project_type`.
+      if (participants.project && payload.projectType && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST) {
+        await updateProjectType(client, { projectId: participants.project.id, projectType: payload.projectType });
+      }
       if (account) {
         await insertAuditLog({
           action: "user.create_pending_from_quote",
@@ -564,7 +575,15 @@ export async function updateQuote({ payload, quoteId, user }) {
         projectRequestId: payload.projectRequestId,
         referenceVat,
       };
-      if (!hasQuoteContentChanged(toStoredContent(current), next)) return { changed: false, quote: current };
+      const projectTypeUpdated = Boolean(
+        payload.projectType && participants.project && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST,
+      );
+      if (projectTypeUpdated) {
+        await updateProjectType(client, { projectId: participants.project.id, projectType: payload.projectType });
+      }
+      if (!hasQuoteContentChanged(toStoredContent(current), next)) {
+        return { changed: projectTypeUpdated, quote: current };
+      }
 
       await retireCurrentQuoteVersion(client, quoteId);
       await writeQuoteVersion(client, {

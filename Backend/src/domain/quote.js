@@ -174,12 +174,13 @@ export function hasQuoteContentChanged(current, next) {
  * @param {number} [payload.projectId] - Proyecto existente.
  * @param {number} [payload.projectRequestId] - Solicitud de proyecto abierta.
  * @param {string} [payload.newProjectName] - Nombre normalizado del proyecto nuevo.
+ * @param {string} [payload.projectType] - Tipo de proyecto opcional.
  * @param {string|null} payload.notes - Observaciones.
  * @param {Array<{ serviceId: number, quantity: string, unitRate: string }>} payload.items - Conceptos.
  * @returns {string} Contenido canónico del alta.
  */
-export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId, projectRequestId }) {
-  return JSON.stringify([
+export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId, projectRequestId, projectType }) {
+  const base = [
     newClient ? ["newClient", newClient.name] : Number(clientId),
     projectId
       ? [QUOTE_PROJECT_KIND.PROJECT, Number(projectId)]
@@ -192,5 +193,7 @@ export function buildQuoteSubmissionContent({ clientId, items, newClient, newPro
       comparableDecimal(item.quantity, QUANTITY_FORMAT),
       comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
     ]),
-  ]);
+  ];
+  if (projectType) base.push(["projectType", projectType]);
+  return JSON.stringify(base);
 }

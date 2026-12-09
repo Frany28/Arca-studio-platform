@@ -7,9 +7,16 @@ import { QUOTE_INPUT_FORMATS, parseDecimalInput } from "./quoteAmounts.js";
 // API. Funciones puras: no conocen React, HTTP ni el DOM.
 
 export const QUOTE_NOTES_MAX_LENGTH = 2000;
+/** Opciones válidas de «Tipo de proyecto» alineadas con `public.project_type` en PostgreSQL. */
+export const QUOTE_PROJECT_TYPE_OPTIONS = Object.freeze([
+  { id: "residential", label: "Residencial", type: "Text" },
+  { id: "commercial", label: "Comercial", type: "Text" },
+  { id: "corporate", label: "Corporativo", type: "Text" },
+  { id: "advertising_stand", label: "Stand publicitario", type: "Text" },
+]);
 /** Texto predeterminado precargado en «Observaciones (opcional)» al crear una cotización; el administrador puede editarlo o borrarlo. */
 export const DEFAULT_QUOTE_NOTES = "Esta cotización no incluye el costo de materiales y equipos, la mano de obra de ejecución ni la supervisión de obra.";
-export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes: DEFAULT_QUOTE_NOTES, project: null });
+export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes: DEFAULT_QUOTE_NOTES, project: null, projectType: "" });
 
 // Proyecto del borrador: uno existente elegido en las sugerencias o, solo en el alta, el nombre de
 // uno nuevo que el backend crea como Draft al guardar la cotización.
@@ -176,6 +183,7 @@ export function draftFromQuote(quote) {
       source: quote.project.kind ?? PROJECT_SOURCE.PROJECT,
       status: quote.project.status ?? null,
     },
+    projectType: quote.project?.projectType ?? "",
   };
 }
 
@@ -194,6 +202,7 @@ export function draftFromProject(project) {
     client: { id: project.client.id, name: project.client.name || "", profilePhotoUrl: "" },
     lines: [],
     project: { id: project.id, kind: PROJECT_KIND.EXISTING, name: project.name, source: PROJECT_SOURCE.PROJECT, status: project.status ?? null },
+    projectType: project.projectType ?? "",
   };
 }
 
@@ -218,6 +227,7 @@ export function draftFromProjectRequest(request) {
       source: PROJECT_SOURCE.REQUEST,
       status: "request",
     },
+    projectType: request.projectType ?? "",
   };
 }
 
@@ -262,6 +272,7 @@ export function toQuotePayload(draft) {
     })),
     notes: draft.notes.trim() || null,
     ...project,
+    ...(draft.projectType ? { projectType: draft.projectType } : {}),
   };
 }
 

@@ -15,9 +15,13 @@ function quoteDraftReducer(draft, action) {
     case "reset":
       return action.draft;
     case "setClient":
-      return draft.client?.id === action.client?.id ? { ...draft, client: action.client } : { ...draft, client: action.client, project: null };
+      return draft.client?.id === action.client?.id
+        ? { ...draft, client: action.client }
+        : { ...draft, client: action.client, project: null, projectType: "" };
     case "setProject":
       return { ...draft, project: action.project };
+    case "setProjectType":
+      return { ...draft, projectType: action.projectType };
     case "setNotes":
       return { ...draft, notes: action.notes };
     case "addServices":
@@ -54,6 +58,7 @@ export function useQuoteDraft(initialDraft) {
       setClient: (client) => dispatch({ client, type: "setClient" }),
       setNotes: (notes) => dispatch({ notes, type: "setNotes" }),
       setProject: (project) => dispatch({ project, type: "setProject" }),
+      setProjectType: (projectType) => dispatch({ projectType, type: "setProjectType" }),
       updateLine: (key, field, value) => dispatch({ field, key, type: "updateLine", value }),
     },
     draft,

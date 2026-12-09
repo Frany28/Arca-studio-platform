@@ -179,6 +179,10 @@ export const quotePdfSchema = z.object({
   query: z.object({ timeZone: z.string().trim().max(64).optional(), version: positiveId.max(2147483647).optional() }).passthrough(),
 });
 
+const projectType = z.enum(["residential", "commercial", "corporate", "advertising_stand"], {
+  error: "Selecciona un tipo de proyecto válido.",
+});
+
 // El alta admite un cliente nuevo y un proyecto nuevo por nombre, y un identificador de envío
 // opcional: con él es idempotente; sin él (clientes anteriores a la idempotencia) se comporta como antes.
 export const quoteCreateSchema = z.object({
@@ -189,6 +193,7 @@ export const quoteCreateSchema = z.object({
     newProjectName: newProjectName.optional(),
     projectId: bodyId.optional(),
     projectRequestId: bodyId.optional(),
+    projectType: projectType.optional(),
     submissionId: z.uuid({ error: "Identificador de envío inválido." }).optional(),
   }).strict().superRefine((body, context) => {
     assertSingleProjectSelection(body, context);
@@ -223,6 +228,7 @@ export const quoteUpdateSchema = z.object({
     expectedVersion: z.number({ error: "Indica la versión vigente que estás editando." }).int().min(1),
     projectId: bodyId.optional(),
     projectRequestId: bodyId.optional(),
+    projectType: projectType.optional(),
   }).strict().superRefine((body, context) => {
     const selected = Number(body.projectId !== undefined) + Number(body.projectRequestId !== undefined);
     if (selected !== 1) {
