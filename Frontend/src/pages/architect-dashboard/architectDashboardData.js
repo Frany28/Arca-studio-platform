@@ -92,27 +92,13 @@ export const ARCHITECT_PROJECT_GROUPS = [
     ],
   },
   {
-    id: "in-review",
-    status: "En Revisión",
-    badgeClassName:
-      "border-[var(--color-primary-10)] bg-[var(--color-primary-10)] text-[var(--color-text-300)]",
-    projects: [
-      {
-        id: "torre-nexar-review",
-        title: "Torre Nexar 2026",
-        image: projectImage,
-        editable: true,
-      },
-    ],
-  },
-  {
-    id: "approval",
-    status: "En espera de Aprobación",
+    id: "pending",
+    status: "En espera",
     badgeClassName:
       "border-[var(--color-neutral-600)] bg-[var(--color-neutral-100)] text-[var(--color-text-300)]",
     projects: [
       {
-        id: "torre-nexar-approval",
+        id: "torre-nexar-pending",
         title: "Torre Nexar 2026",
         image: projectImage,
         editable: true,

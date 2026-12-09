@@ -13,7 +13,8 @@ import {
 test("presentación de estados conserva aliases, temas y fallback", () => {
   const expected = {
     completed: ["Finalizado", "Success"], finished: ["Finalizado", "Success"],
-    archived: ["Archivado", "Archived"], in_process: ["En progreso", "Info"],
+    archived: ["Archivado", "Archived"], cancelled: ["Cancelado", "Danger"],
+    in_process: ["En progreso", "Info"],
     pending: ["En espera", "Neutral"], draft: ["Drafts", "Brand 1"],
     pending_approval: ["Solicitud", "Neutral"],
     request: ["Solicitud", "Neutral"], unknown: ["Solicitud", "Neutral"],
@@ -26,7 +27,6 @@ test("presentación de estados conserva aliases, temas y fallback", () => {
 
 test("catálogo de filtros conserva los estados reales aprobados sin in_review", () => {
   assert.deepEqual(STATUS_FILTER_ITEMS, [
-    { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
     { id: "pending", label: "En espera", type: "Checkbox" },
     { id: "in_process", label: "En progreso", type: "Checkbox" },
     { id: "finished", label: "Finalizado", type: "Checkbox" },

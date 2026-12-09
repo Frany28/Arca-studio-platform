@@ -6,6 +6,7 @@ const STATUS_DETAILS = {
   [DRAFT_PROJECT_STATUS]: { label: "Drafts", theme: "Brand 1" },
   [FINISHED_PROJECT_STATUS]: { label: "Finalizado", theme: "Success" },
   archived: { label: "Archivado", theme: "Archived" },
+  cancelled: { label: "Cancelado", theme: "Danger" },
   in_process: { label: "En progreso", theme: "Info" },
   pending: { label: "En espera", theme: "Neutral" },
   pending_approval: { label: "Solicitud", theme: "Neutral" },
@@ -13,7 +14,6 @@ const STATUS_DETAILS = {
 };
 
 export const STATUS_FILTER_ITEMS = [
-  { id: "pending_approval", label: "Solicitud", type: "Checkbox" },
   { id: "pending", label: "En espera", type: "Checkbox" },
   { id: "in_process", label: "En progreso", type: "Checkbox" },
   { id: FINISHED_PROJECT_STATUS, label: "Finalizado", type: "Checkbox" },

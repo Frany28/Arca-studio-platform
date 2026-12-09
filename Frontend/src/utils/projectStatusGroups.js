@@ -9,15 +9,8 @@ export const PROJECT_STATUS_GROUPS = [
       "border-[var(--color-info-10)] bg-[var(--color-info-10)] text-[var(--color-info-100)]",
   },
   {
-    id: "in_review",
-    status: "En Revisión",
-    badgeTheme: "Brand 2",
-    badgeClassName:
-      "border-[var(--color-primary-10)] bg-[var(--color-primary-10)] text-[var(--color-text-300)]",
-  },
-  {
-    id: "pending_approval",
-    status: "En espera de Aprobación",
+    id: "pending",
+    status: "En espera",
     badgeTheme: "Neutral",
     badgeClassName:
       "border-[var(--color-neutral-600)] bg-[var(--color-neutral-100)] text-[var(--color-text-300)]",
