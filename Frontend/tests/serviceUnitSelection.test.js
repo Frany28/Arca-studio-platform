@@ -14,8 +14,11 @@ const DENOMINATIONS = [
   { id: 30, isActive: false, denomination: "de archivo", measurementUnit: { id: 3, isActive: true } },
   { id: 40, isActive: true, denomination: "base inactiva", measurementUnit: { id: 4, isActive: false } },
 ];
-const SERVICE = { name: "Servicio", kind: "individual", description: "", measurementUnit: { id: 1 },
-  unitDenomination: { id: 10, denomination: "de obra", isActive: true }, referenceRate: "12.00", currentVersion: 3 };
+const SERVICE = {
+  name: "Servicio", kind: "individual", description: "Descripción breve.", scopeAndDeliverables: "Entregables en PDF.",
+  measurementUnit: { id: 1 }, unitDenomination: { id: 10, denomination: "de obra", isActive: true },
+  referenceRate: "12.00", currentVersion: 3,
+};
 
 test("catálogo común: las 48 bases activas son seleccionables (también sin denominación) con sus denominaciones activas", () => {
   const catalog = getServiceUnitCatalog(BASES, DENOMINATIONS);

@@ -64,6 +64,7 @@ const FORM_FIELD_BY_PATH = {
   measurementUnitId: "unit",
   name: "name",
   referenceRate: "referenceRate",
+  scopeAndDeliverables: "scopeAndDeliverables",
   unitDenominationId: "unit",
 };
 

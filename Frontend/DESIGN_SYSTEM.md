@@ -754,19 +754,23 @@ Validación, capturas y diferencias respecto a Figma:
     confirmado por la API) y «Ya están / Ya no están disponibles para nuevas cotizaciones».
     Los errores y resultados parciales conservan Danger: título «Se activaron X de N servicios» y
     solo el motivo de cada fallo y los cambios no enviados, sin contadores redundantes ni ceros.
-  - Formulario (Figma `5764:226084`): un único modal (`ServiceFormDialog` + `ServiceFormModal`)
-    para «Añadir servicio» («Nuevo servicio», Crear) y «Editar» («Servicio», Guardar, con los datos
-    leídos de `GET /admin/services/:id`). Campos implementados: nombre (Input, 150), descripción
-    (TextArea de 130 px, 2000; alimenta el tooltip), unidad de medida y tarifa USD (125 px, texto
-    decimal NUMERIC(14,2) sin conversión a Number), además de la modalidad (ver «Modalidad en el
-    formulario»). No hay campo de código: el sistema genera `SERV-001`.
+  - Formulario (Figma `5764:226084`): un único modal (`ServiceFormDialog` + `ServiceFormModal`,
+    ancho máximo 448 px) para «Añadir servicio» («Nuevo servicio», Crear) y «Editar» («Servicio»,
+    Guardar, con los datos leídos de `GET /admin/services/:id`). Campos implementados: nombre
+    (Input, 150), modalidad (ver «Modalidad en el formulario»), «Descripción breve *» y
+    «Alcance & entregables *» lado a lado en dos columnas iguales (200 px cada una en escritorio,
+    apiladas por debajo de 480 px; `TextArea` de 130 px, 2000; la descripción alimenta el tooltip
+    y `scopeAndDeliverables` permanece solo en frontend de forma temporal mientras el contrato del
+    backend no incorpore el campo), unidad de medida y tarifa USD (125 px, texto decimal
+    NUMERIC(14,2) sin conversión a Number). No hay campo de código: el sistema genera `SERV-001`.
   - Carga de la edición: mientras se lee el servicio, el mismo modal muestra `Loader`
     `serviceForm` con el título real y el pie real (Cancelar y cerrar funcionan; Guardar
     deshabilitado). Replica la geometría del formulario: etiquetas de 17 px y controles de 42, 41,
-    134 y, en dos columnas, 44 px (+ «Crear unidad», 36 px) y tarifa de 125 × 42 px, con 16 px entre
-    campos; el diálogo mide lo mismo antes y después de la carga. Sin textos ni controles
-    interactivos. Un 404 recarga la lista y solo ofrece cerrar; otros errores permiten reintentar.
-    El alta no muestra este skeleton porque no lee ningún servicio.
+    dos `TextArea` de 134 en dos columnas desde 480 px (apilados en móvil) y, en dos columnas,
+    44 px (+ «Crear unidad», 36 px) y tarifa de 125 × 42 px, con 16 px entre campos; el diálogo
+    mide lo mismo antes y después de la carga. Sin textos ni controles interactivos. Un 404
+    recarga la lista y solo ofrece cerrar; otros errores permiten reintentar. El alta no muestra
+    este skeleton porque no lee ningún servicio.
   - Unidad de medida: un único combobox editable (`ServiceUnitField`), sin selector de símbolo
     ni buscador aparte. Crear y Editar comparten `ServiceFormDialog`, `ServiceFormModal` y
     `ServiceUnitField`. El catálogo se lee una vez al abrir con

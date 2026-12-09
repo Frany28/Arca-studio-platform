@@ -457,16 +457,20 @@ function ServiceFormFieldSkeleton({ controlHeight, delay, labelWidth }) {
 }
 
 // Formulario «Servicio» (Figma 5764:226084) mientras se lee el servicio editado: nombre,
-// modalidad, descripción y, en dos columnas, unidad de medida con «+ Crear unidad» y tarifa USD
-// de 125 px. Las alturas son las de los controles reales (42, 41, 134, 44 y 42 px; botón de
-// 36 px) con 16 px entre campos, para que el formulario ocupe lo mismo al terminar la carga. El
-// título y el pie reales del modal permanecen fuera del skeleton.
+// modalidad, descripción breve y alcance & entregables (en dos columnas desde 480 px) y, en dos
+// columnas, unidad de medida con «+ Crear unidad» y tarifa USD de 125 px. Las alturas son las de
+// los controles reales (42, 41, 134, 134, 44 y 42 px; botón de 36 px) con 16 px entre campos, para
+// que el formulario ocupe lo mismo al terminar la carga. El título y el pie reales del modal
+// permanecen fuera del skeleton.
 function ServiceFormSkeleton() {
   return (
     <div className="flex w-full flex-col gap-[16px]" data-skeleton-preset="serviceForm">
       <ServiceFormFieldSkeleton controlHeight={42} delay={0} labelWidth={125} />
       <ServiceFormFieldSkeleton controlHeight={41} delay={50} labelWidth={160} />
-      <ServiceFormFieldSkeleton controlHeight={134} delay={100} labelWidth={135} />
+      <div className="grid w-full grid-cols-1 gap-[16px] min-[480px]:grid-cols-2">
+        <ServiceFormFieldSkeleton controlHeight={134} delay={100} labelWidth={125} />
+        <ServiceFormFieldSkeleton controlHeight={134} delay={125} labelWidth={145} />
+      </div>
       <div className="flex items-start gap-[16px]">
         <div className="flex min-w-0 flex-1 flex-col items-start gap-[8px]">
           <ServiceFormFieldSkeleton controlHeight={44} delay={150} labelWidth={115} />

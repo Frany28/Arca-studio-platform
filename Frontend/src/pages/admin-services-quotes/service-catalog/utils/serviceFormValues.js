@@ -8,6 +8,7 @@ export const SERVICE_NAME_MAX_LENGTH = 150;
 export const SERVICE_KINDS = Object.freeze({ INDIVIDUAL: "individual", TURNKEY: "turnkey" });
 const SERVICE_KIND_VALUES = Object.freeze(Object.values(SERVICE_KINDS));
 export const SERVICE_DESCRIPTION_MAX_LENGTH = 2000;
+export const SERVICE_SCOPE_MAX_LENGTH = 2000;
 // NUMERIC(14,2): hasta 12 enteros y 2 decimales, sin signo.
 const REFERENCE_RATE_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
 const RATE_FORMAT_MESSAGE = "Usa hasta 12 enteros y 2 decimales, sin signo (por ejemplo, 12.50).";
@@ -22,14 +23,16 @@ const RATE_FORMAT_MESSAGE = "Usa hasta 12 enteros y 2 decimales, sin signo (por 
  * lo conserva mientras la unidad no cambie.
  *
  * @param {Object|null} service - Servicio leído de la API (edición) o null (alta).
- * @returns {{name: string, kind: string, description: string, measurementUnitId: number|null,
- * unitDenomination: {id: number, denomination: string}|null, referenceRate: string}} Borrador.
+ * @returns {{name: string, kind: string, description: string, scopeAndDeliverables: string,
+ * measurementUnitId: number|null, unitDenomination: {id: number, denomination: string}|null,
+ * referenceRate: string}} Borrador.
  */
 export function createServiceDraft(service) {
   return {
     name: service?.name ?? "",
     kind: service?.kind ?? "",
     description: service?.description ?? "",
+    scopeAndDeliverables: service?.scopeAndDeliverables ?? "",
     measurementUnitId: service?.measurementUnit?.id ?? null,
     unitDenomination: service?.unitDenomination
       ? { id: service.unitDenomination.id, denomination: service.unitDenomination.denomination }
@@ -67,20 +70,33 @@ function unitAvailabilityError({ measurementUnitId, unitDenomination }, { availa
  * sin sustituirla ni reenviarla a la API, también al cambiar solo la modalidad.
  *
  * @param {Object} draft - Borrador del formulario.
- * @param {Object} [context] - Datos que dependen del catálogo.
+ * @param {Object} [context] - Datos que dependen del catálogo y del modo.
  * @param {boolean} [context.preserveStoredUnit] - No cambió la base ni la denominación guardadas.
+ * @param {boolean} [context.requireDescription=true] - Exige descripción breve no vacía (en edición permite conservar registros históricos sin descripción).
+ * @param {boolean} [context.requireScopeAndDeliverables=true] - Exige alcance y entregables no vacíos (en edición permite conservar registros previos mientras el backend no exponga el campo).
  * @param {Array<Object>} [context.availableDenominations] - Denominaciones activas para nuevas asignaciones.
  * @param {Array<{id: number}>} [context.availableBases] - Bases activas para nuevas asignaciones.
- * @returns {{name?: string, kind?: string, description?: string, unit?: string, referenceRate?: string}} Errores.
+ * @returns {{name?: string, kind?: string, description?: string, scopeAndDeliverables?: string, unit?: string, referenceRate?: string}} Errores.
  */
-export function validateServiceDraft(draft, { availableBases, availableDenominations, preserveStoredUnit = false } = {}) {
+export function validateServiceDraft(draft, {
+  availableBases, availableDenominations, preserveStoredUnit = false,
+  requireDescription = true, requireScopeAndDeliverables = true,
+} = {}) {
   const errors = {};
   const name = draft.name.trim();
   if (!name) errors.name = "Escribe el nombre del servicio.";
   else if (name.length > SERVICE_NAME_MAX_LENGTH) errors.name = `Usa como máximo ${SERVICE_NAME_MAX_LENGTH} caracteres.`;
   if (!SERVICE_KIND_VALUES.includes(draft.kind)) errors.kind = "Elige la modalidad de contratación.";
-  if (draft.description.trim().length > SERVICE_DESCRIPTION_MAX_LENGTH) {
+  const description = (draft.description ?? "").trim();
+  if (requireDescription && !description) errors.description = "Escribe una descripción breve del servicio.";
+  else if (description.length > SERVICE_DESCRIPTION_MAX_LENGTH) {
     errors.description = `Usa como máximo ${SERVICE_DESCRIPTION_MAX_LENGTH} caracteres.`;
+  }
+  const scopeAndDeliverables = (draft.scopeAndDeliverables ?? "").trim();
+  if (requireScopeAndDeliverables && !scopeAndDeliverables) {
+    errors.scopeAndDeliverables = "Describe el alcance y los entregables del servicio.";
+  } else if (scopeAndDeliverables.length > SERVICE_SCOPE_MAX_LENGTH) {
+    errors.scopeAndDeliverables = `Usa como máximo ${SERVICE_SCOPE_MAX_LENGTH} caracteres.`;
   }
   if (!draft.measurementUnitId) errors.unit = "Elige la unidad de medida.";
   else if (!preserveStoredUnit) {
@@ -161,7 +177,8 @@ export function rateFromPastedText(pastedText, previousRate) {
 /**
  * Cuerpo del alta: con la modalidad elegida, sin código (lo genera el sistema) y sin descripción
  * si está vacía. La tarifa viaja como texto para conservar su precisión. La unidad es la base y,
- * si se eligió, su denominación.
+ * si se eligió, su denominación. `scopeAndDeliverables` permanece solo en frontend de forma
+ * temporal mientras el backend (`serviceCreateSchema.strict()`) no incluya ese campo.
  *
  * @param {Object} draft - Borrador válido.
  * @returns {Object} Cuerpo de POST /admin/services.
@@ -199,7 +216,8 @@ function toUnitChanges(draft, service) {
 /**
  * Cambios de la edición con la versión leída (`expectedVersion`). Solo incluye los campos que
  * cambian, para no sobrescribir datos que el administrador no tocó. La modalidad solo viaja si el
- * administrador la cambió explícitamente.
+ * administrador la cambió explícitamente. `scopeAndDeliverables` permanece solo en frontend de
+ * forma temporal mientras el backend (`serviceUpdateSchema.strict()`) no incluya ese campo.
  *
  * @param {Object} draft - Borrador válido.
  * @param {Object} service - Servicio original leído de la API.

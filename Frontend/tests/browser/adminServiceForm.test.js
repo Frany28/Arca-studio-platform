@@ -131,7 +131,8 @@ async function newUnitBaseOptions(page) {
 async function assertDraftKept(page, expected) {
   const dialog = page.locator("[data-service-form]");
   assert.equal(await dialog.locator("#service-form-name").inputValue(), expected.name);
-  assert.equal(await dialog.getByPlaceholder("Descripción del servicio.").inputValue(), expected.description);
+  assert.equal(await dialog.locator("#service-form-description").inputValue(), expected.description);
+  if (expected.scope !== undefined) assert.equal(await dialog.locator("#service-form-scope").inputValue(), expected.scope);
   assert.equal(await dialog.getByPlaceholder("0.00").inputValue(), expected.rate);
   assert.match(await page.getByRole("button", { name: "Modalidad de contratación", exact: true }).innerText(), new RegExp(expected.modality));
 }
@@ -168,7 +169,9 @@ function unitShell(page) {
 async function openUnitList(page) {
   await page.locator("#service-form-unit").waitFor({ state: "attached" });
   await page.waitForFunction(() => !document.querySelector("[data-service-form]")?.textContent.includes("Cargando unidades de medida"));
-  await unitShell(page).click();
+  // Clic cerca del extremo derecho del campo para no pulsar por coincidencia la «X» de un Tag centrado.
+  const box = await unitShell(page).boundingBox();
+  await unitShell(page).click({ position: { x: Math.max(8, Math.floor(box.width) - 8), y: Math.floor(box.height / 2) } });
 }
 
 /**
@@ -239,14 +242,20 @@ test("alta: modal de Figma, foco, campos obligatorios, modalidad exigida y sin c
   const page = await openTabulator(context, backend);
   const dialog = await openCreate(page);
   assert.equal(await page.locator("#service-form-name").evaluate((element) => element === document.activeElement), true, "El nombre recibe el foco");
-  for (const label of ["Nombre del servicio", "Modalidad de Contratación", "Descripción (opcional)", "Unidad de medida", "Tarifa USD"]) {
+  for (const label of ["Nombre del servicio", "Modalidad de Contratación", "Descripción breve", "Alcance & entregables", "Unidad de medida", "Tarifa USD"]) {
     assert.equal(await dialog.getByText(label, { exact: true }).count() > 0, true, label);
   }
   assert.equal(await dialog.getByText(/Código/).count(), 0, "El código lo genera el sistema");
-  // Figma 5764:226084: la modalidad va entre el nombre y la descripción, sin elegir en el alta.
-  const order = await dialog.evaluate((element) => ["#service-form-name", "[data-service-modality-field]", "textarea"]
-    .map((selector) => Math.round(element.querySelector(selector).getBoundingClientRect().top)));
-  assert.ok(order[0] < order[1] && order[1] < order[2], JSON.stringify(order));
+  // Figma 5764:226084: la modalidad va entre el nombre y la fila de descripción + alcance & entregables,
+  // que en escritorio aparecen lado a lado.
+  const order = await dialog.evaluate((element) => ["#service-form-name", "[data-service-modality-field]", "#service-form-description", "#service-form-scope"]
+    .map((selector) => {
+      const box = element.querySelector(selector).getBoundingClientRect();
+      return { left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top) };
+    }));
+  assert.ok(order[0].top < order[1].top && order[1].top < order[2].top, JSON.stringify(order));
+  assert.equal(order[2].top, order[3].top, "Descripción breve y Alcance & entregables en la misma fila");
+  assert.ok(order[3].left >= order[2].right, "Alcance & entregables a la derecha de Descripción breve");
   assert.match(await page.getByRole("button", { name: "Modalidad de contratación", exact: true }).innerText(), /Elige la modalidad/);
   await page.getByRole("button", { name: "Modalidad de contratación", exact: true }).click();
   assert.deepEqual(await page.getByRole("menuitem").allInnerTexts(), ["Detalle por detalle", "Llave en mano"]);
@@ -260,7 +269,14 @@ test("alta: modal de Figma, foco, campos obligatorios, modalidad exigida y sin c
   assert.equal(requestsOf(backend, "GET", /^\/api\/admin\/measurement-units$/).length, 1);
 
   await dialog.getByRole("button", { name: "Crear", exact: true }).click();
-  for (const message of ["Escribe el nombre del servicio.", "Elige la modalidad de contratación.", "Elige la unidad de medida.", "Indica la tarifa."]) {
+  for (const message of [
+    "Escribe el nombre del servicio.",
+    "Elige la modalidad de contratación.",
+    "Escribe una descripción breve del servicio.",
+    "Describe el alcance y los entregables del servicio.",
+    "Elige la unidad de medida.",
+    "Indica la tarifa.",
+  ]) {
     await dialog.getByText(message, { exact: true }).waitFor();
   }
   assert.equal(requestsOf(backend, "POST", /^\/api\/admin\/services$/).length, 0, "No se envía un formulario inválido");
@@ -280,7 +296,8 @@ test("unidad: un único combobox con búsqueda en el campo, símbolo y categorí
   const dialog = await openCreate(page);
   await dialog.locator("#service-form-name").fill("Servicio de prueba del formulario");
   await chooseModality(page, "Detalle por detalle");
-  await dialog.getByPlaceholder("Descripción del servicio.").fill("Descripción de prueba del formulario.");
+  await dialog.locator("#service-form-description").fill("Descripción de prueba del formulario.");
+  await dialog.locator("#service-form-scope").fill("Planos en PDF y DWG.");
   await dialog.getByPlaceholder("0.00").fill("12.50");
 
   const input = page.locator("#service-form-unit");
@@ -484,6 +501,8 @@ for (const theme of ["light", "dark"]) {
       // El borrador guarda la unidad elegida.
       await dialog.locator("#service-form-name").fill("Servicio con unidad visible");
       await chooseModality(page, "Detalle por detalle");
+      await dialog.locator("#service-form-description").fill("Descripción de servicio con unidad visible.");
+      await dialog.locator("#service-form-scope").fill("Entregables incluidos en PDF.");
       await dialog.getByPlaceholder("0.00").fill("100");
       await dialog.getByRole("button", { name: "Crear", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
@@ -491,6 +510,8 @@ for (const theme of ["light", "dark"]) {
       assert.deepEqual([post.body.measurementUnitId, post.body.unitDenominationId], [1, 77], `${label}: se guarda la unidad mostrada`);
 
       // Servicio existente: la unidad precargada se presenta igual.
+      const closeToast = page.locator('[role="alert"] button');
+      if (await closeToast.count()) await closeToast.first().click();
       await page.getByRole("button", { name: "Editar TST-001 Anteproyecto de prueba" }).click();
       const editDialog = page.getByRole("dialog", { name: "Servicio" });
       await editDialog.getByRole("button", { name: "Quitar de construcción" }).waitFor();
@@ -850,14 +871,21 @@ for (const theme of ["light", "dark"]) {
     assert.equal(await dialog.getByText(/pendiente de validación comercial/).count(), 0);
     await dialog.locator("#service-form-name").fill("Canalización — Por metro lineal");
     await chooseModality(page, "Detalle por detalle");
+    await dialog.locator("#service-form-description").fill("Canalización de instalaciones por metro lineal.");
+    await dialog.locator("#service-form-scope").fill("Planos y cómputos en PDF.");
     await dialog.getByPlaceholder("0.00").fill("13.00");
     await chooseUnit(page, "m.l.");
     await dialog.getByRole("button", { name: "Quitar Metro lineal" }).waitFor();
     assert.equal(await unitSymbol(page), "m.l.");
     await dialog.getByRole("button", { name: "Crear", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
-    assert.deepEqual(requestsOf(backend, "POST", /^\/api\/admin\/services$/).at(-1).body,
-      { name: "Canalización — Por metro lineal", kind: "individual", measurementUnitId: 6, referenceRate: "13.00" });
+    assert.deepEqual(requestsOf(backend, "POST", /^\/api\/admin\/services$/).at(-1).body, {
+      name: "Canalización — Por metro lineal",
+      kind: "individual",
+      description: "Canalización de instalaciones por metro lineal.",
+      measurementUnitId: 6,
+      referenceRate: "13.00",
+    });
 
     // La tabla muestra una sola unidad por servicio, con el texto comercial cuando existe.
     const row = rowFor(page, "SERV-008");
@@ -877,7 +905,13 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-const DRAFT = { name: "Borrador conservado", description: "Texto del borrador.", rate: "30.00", modality: "Detalle por detalle" };
+const DRAFT = {
+  name: "Borrador conservado",
+  description: "Texto del borrador.",
+  scope: "Entregables del borrador en PDF.",
+  rate: "30.00",
+  modality: "Detalle por detalle",
+};
 
 test("Crear y Editar comparten el catálogo registrado: no ofrecen las 48 bases ni denominaciones inactivas", async (context) => {
   const backend = createServiceCatalogBackend(sampleCatalog());
@@ -920,7 +954,7 @@ test("edición histórica: base inactiva visible sin ofrecerla, con o sin denomi
     assert.equal((await unitSuggestions(page, { baseOnly: true })).includes("m.l."), false, "La base inactiva no se ofrece sola");
     assert.equal(await dialog.evaluate((element) => element.querySelector("form").scrollWidth <= element.querySelector("form").clientWidth), true);
     await dialog.locator("#service-form-name").fill("Unidad histórica editada");
-    await dialog.getByPlaceholder("Descripción del servicio.").fill("Se conserva la unidad guardada.");
+    await dialog.locator("#service-form-description").fill("Se conserva la unidad guardada.");
     await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(requestsOf(backend, "PATCH", /^\/api\/admin\/services\/7$/).at(-1).body,
@@ -968,7 +1002,8 @@ async function openDraft(page) {
   const dialog = await openCreate(page);
   await dialog.locator("#service-form-name").fill(DRAFT.name);
   await chooseModality(page, DRAFT.modality);
-  await dialog.getByPlaceholder("Descripción del servicio.").fill(DRAFT.description);
+  await dialog.locator("#service-form-description").fill(DRAFT.description);
+  await dialog.locator("#service-form-scope").fill(DRAFT.scope);
   await dialog.getByPlaceholder("0.00").fill("3000");
   return dialog;
 }
@@ -1195,7 +1230,7 @@ test("edición: mismo modal con datos reales, solo campos cambiados, expectedVer
   // Al menos una lectura del detalle (en desarrollo, StrictMode repite el montaje y aborta la primera).
   assert.ok(requestsOf(backend, "GET", /^\/api\/admin\/services\/1$/).length >= 1, "Lee la versión vigente");
   assert.equal(await dialog.locator("#service-form-name").inputValue(), "Anteproyecto de prueba");
-  assert.equal(await dialog.getByPlaceholder("Descripción del servicio.").inputValue(), "Primera propuesta del espacio.");
+  assert.equal(await dialog.locator("#service-form-description").inputValue(), "Primera propuesta del espacio.");
   assert.equal(await dialog.getByPlaceholder("0.00").inputValue(), "14.00", "La tarifa guardada, sin conversión");
   await dialog.getByRole("button", { name: "Quitar de construcción" }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Guardar" }).isVisible(), true);
@@ -1215,17 +1250,16 @@ test("edición: mismo modal con datos reales, solo campos cambiados, expectedVer
   assert.deepEqual(requestsOf(backend, "PATCH", /^\/api\/admin\/services\/1$/).at(-1).body, { expectedVersion: 1, referenceRate: "15.00" });
   await rowFor(page, "TST-001").getByText("$15", { exact: true }).waitFor();
 
-  // Vaciar la descripción la retira y el tabulador deja de mostrar el icono.
+  // Actualizar la descripción breve la persiste y vaciarla en un servicio que ya tiene descripción se valida.
   await page.getByRole("button", { name: "Editar TST-001 Anteproyecto de prueba" }).click();
   await dialog.locator("#service-form-name").waitFor();
-  await dialog.getByPlaceholder("Descripción del servicio.").fill("");
+  await dialog.locator("#service-form-description").fill("");
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await dialog.getByText("Escribe una descripción breve del servicio.", { exact: true }).waitFor();
+  await dialog.locator("#service-form-description").fill("Propuesta actualizada del espacio.");
   await dialog.getByRole("button", { name: "Guardar" }).click();
   await dialog.waitFor({ state: "detached" });
-  assert.deepEqual(requestsOf(backend, "PATCH", /^\/api\/admin\/services\/1$/).at(-1).body, { expectedVersion: 2, description: null });
-  await page.waitForFunction(() => {
-    const row = [...document.querySelectorAll("tbody tr")].find((item) => item.textContent.includes("TST-001"));
-    return row && !row.querySelector("[data-service-description-hint]");
-  });
+  assert.deepEqual(requestsOf(backend, "PATCH", /^\/api\/admin\/services\/1$/).at(-1).body, { expectedVersion: 2, description: "Propuesta actualizada del espacio." });
 
   // Cambiar a una unidad de otra base envía la base y la unidad juntas.
   await page.getByRole("button", { name: "Editar TST-001 Anteproyecto de prueba" }).click();
@@ -1293,6 +1327,8 @@ for (const [unitLabel, measurementUnitId, unitDenominationId] of [["m² de const
     const page = await openTabulator(context, backend);
     const dialog = await openCreate(page);
     await dialog.locator("#service-form-name").fill("Residencial de prueba");
+    await dialog.locator("#service-form-description").fill("Proyecto residencial llave en mano.");
+    await dialog.locator("#service-form-scope").fill("Planos ejecutivos y supervisión en PDF.");
     await dialog.getByPlaceholder("0.00").fill("85000");
     await chooseModality(page, "Llave en mano");
     assert.deepEqual(await unitSuggestions(page), ["m² a intervenir", "m² de construcción", "m³ de excavación", "pto. eléctrico"],
@@ -1301,7 +1337,14 @@ for (const [unitLabel, measurementUnitId, unitDenominationId] of [["m² de const
     await dialog.getByRole("button", { name: "Crear", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     const [post] = requestsOf(backend, "POST", /^\/api\/admin\/services$/);
-    assert.deepEqual(post.body, { name: "Residencial de prueba", kind: "turnkey", measurementUnitId, unitDenominationId, referenceRate: "850.00" });
+    assert.deepEqual(post.body, {
+      name: "Residencial de prueba",
+      kind: "turnkey",
+      description: "Proyecto residencial llave en mano.",
+      measurementUnitId,
+      unitDenominationId,
+      referenceRate: "850.00",
+    });
     const row = rowFor(page, "SERV-006");
     await row.waitFor();
     assert.equal(await row.locator("[data-service-modality]").getAttribute("data-service-modality"), "turnkey");
@@ -1478,7 +1521,7 @@ test("responsive y accesibilidad: modal dentro del viewport en 375–1440 px, cl
       });
       assert.deepEqual({ inside: layout.inside, noHorizontalOverflow: layout.noHorizontalOverflow, rateBesideUnit: layout.rateBesideUnit, rateInside: layout.rateInside },
         { inside: true, noHorizontalOverflow: true, rateBesideUnit: true, rateInside: true }, `${theme} ${width}px: ${JSON.stringify(layout)}`);
-      assert.ok(layout.width <= 400, "Ancho máximo de Figma");
+      assert.ok(layout.width <= 448, "Ancho máximo de Figma");
       // El foco no sale del diálogo con Tab.
       for (let step = 0; step < 12; step += 1) await page.keyboard.press("Tab");
       assert.equal(await page.evaluate(() => Boolean(document.activeElement?.closest("[data-service-form]"))), true, `${theme} ${width}px: foco atrapado`);
@@ -1550,9 +1593,9 @@ for (const theme of ["light", "dark"]) {
       assert.equal(await dialog.getByRole("button", { name: "Guardar", exact: true }).isDisabled(), true);
       assert.equal(await dialog.getByRole("button", { name: "Cancelar", exact: true }).isEnabled(), true);
       // Cada bloque replica un campo real de Figma 5764:226084: etiqueta de 17 px, controles de
-      // 42/41/134/44/42 px y el botón «+ Crear unidad» de 36 px.
+      // 42/41/134/134/44/42 px y el botón «+ Crear unidad» de 36 px.
       const blocks = await skeleton.evaluate((element) => [...element.querySelectorAll(".skeleton-shimmer")].map((block) => Math.round(block.getBoundingClientRect().height)));
-      assert.deepEqual(blocks, [17, 42, 17, 41, 17, 134, 17, 44, 36, 17, 42]);
+      assert.deepEqual(blocks, [17, 42, 17, 41, 17, 134, 17, 134, 17, 44, 36, 17, 42]);
       const loadingBox = await measureServiceFormDialog(page);
 
       await dialog.locator("#service-form-name").waitFor();
@@ -1699,8 +1742,10 @@ test("crear con errores enfoca el primer campo inválido dentro del modal sin mo
   const pageScroll = () => page.evaluate(() => document.scrollingElement.scrollTop);
   const before = await pageScroll();
 
-  // Nombre y tarifa completos: el primer error es la modalidad (DropdownMenu), luego la unidad.
+  // Nombre, descripción, alcance y tarifa completos: el primer error es la modalidad (DropdownMenu), luego la unidad.
   await dialog.locator("#service-form-name").fill("Servicio de prueba");
+  await dialog.locator("#service-form-description").fill("Descripción de prueba.");
+  await dialog.locator("#service-form-scope").fill("Alcance y entregables de prueba.");
   await dialog.getByPlaceholder("0.00").fill("12.50");
   await form.evaluate((node) => { node.scrollTop = node.scrollHeight; });
   await create.click();
@@ -1710,11 +1755,13 @@ test("crear con errores enfoca el primer campo inválido dentro del modal sin mo
   assert.equal(await page.locator("[data-service-modality-field] [aria-invalid='true']").count(), 1);
   const describedBy = await modality.getAttribute("aria-describedby");
   assert.equal(await page.locator(`[id="${describedBy}"]`).innerText(), "Elige la modalidad de contratación.");
-  assert.equal(await modality.evaluate((node) => {
+  await page.waitForFunction(() => {
+    const node = document.querySelector('button[aria-label="Modalidad de contratación"]');
+    if (!node) return false;
     const rect = node.getBoundingClientRect();
     const area = node.closest("form").getBoundingClientRect();
     return rect.top >= area.top && rect.bottom <= area.bottom;
-  }), true, "El disparador queda visible en el área desplazable del modal");
+  });
 
   await chooseModality(page, "Detalle por detalle");
   await create.click();

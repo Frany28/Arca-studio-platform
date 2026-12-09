@@ -20,12 +20,21 @@ const SERVICE = {
   name: "Anteproyecto",
   kind: "turnkey",
   description: "Primera propuesta.",
+  scopeAndDeliverables: "Planos en PDF y DWG.",
   measurementUnit: { id: 1, code: "square_meter", symbol: "m²" },
   unitDenomination: { id: 10, denomination: "de construcción", isActive: true },
   referenceRate: "14.00",
   currentVersion: 3,
 };
-const VALID_DRAFT = { name: "Servicio", kind: "individual", description: "", measurementUnitId: 1, unitDenomination: null, referenceRate: "12.50" };
+const VALID_DRAFT = {
+  name: "Servicio",
+  kind: "individual",
+  description: "Descripción breve.",
+  scopeAndDeliverables: "Planos y especificaciones en PDF.",
+  measurementUnitId: 1,
+  unitDenomination: null,
+  referenceRate: "12.50",
+};
 // Borrador con una unidad registrada (denominación), que es lo que exige el formulario.
 const REGISTERED = { ...VALID_DRAFT, unitDenomination: { id: 10, denomination: "de construcción" } };
 const M2 = { id: 1, code: "square_meter", symbol: "m²", name: "Metro cuadrado" };
@@ -38,11 +47,14 @@ const REGISTERED_UNITS = [
 
 test("borrador: vacío en el alta y con los datos guardados (sin convertir la tarifa) en la edición", () => {
   // El alta empieza sin modalidad: el administrador debe elegirla.
-  assert.deepEqual(createServiceDraft(null), { name: "", kind: "", description: "", measurementUnitId: null, unitDenomination: null, referenceRate: "" });
+  assert.deepEqual(createServiceDraft(null), {
+    name: "", kind: "", description: "", scopeAndDeliverables: "", measurementUnitId: null, unitDenomination: null, referenceRate: "",
+  });
   assert.deepEqual(createServiceDraft(SERVICE), {
     name: "Anteproyecto",
     kind: "turnkey",
     description: "Primera propuesta.",
+    scopeAndDeliverables: "Planos en PDF y DWG.",
     measurementUnitId: 1,
     unitDenomination: { id: 10, denomination: "de construcción" },
     referenceRate: "14.00",
@@ -62,7 +74,9 @@ const PERMITS = {
 test("una unidad: alta de una variante con la base sola y edición que conserva el texto comercial", () => {
   const space = { ...VALID_DRAFT, name: "Modelado 3D & Renders — Por espacio", measurementUnitId: SPACE.id, referenceRate: "320.00" };
   assert.deepEqual(validateServiceDraft(space, { availableBases: BASES, availableDenominations: [] }), {});
-  assert.deepEqual(toCreateServicePayload(space), { name: "Modelado 3D & Renders — Por espacio", kind: "individual", measurementUnitId: 39, referenceRate: "320.00" });
+  assert.deepEqual(toCreateServicePayload(space), {
+    name: "Modelado 3D & Renders — Por espacio", kind: "individual", description: "Descripción breve.", measurementUnitId: 39, referenceRate: "320.00",
+  });
   const draft = createServiceDraft(PERMITS);
   assert.equal("presentationLabel" in draft, false, "El borrador no edita el texto comercial");
   assert.equal(toUpdateServiceChanges(draft, PERMITS), null);
@@ -73,14 +87,24 @@ test("una unidad: alta de una variante con la base sola y edición que conserva 
 });
 
 test("validación: campos obligatorios, límites del contrato y tarifa NUMERIC(14,2) sin signo", () => {
-  assert.deepEqual(validateServiceDraft({ ...REGISTERED, name: "  ", kind: "", measurementUnitId: null, referenceRate: "" }), {
+  assert.deepEqual(validateServiceDraft({
+    ...REGISTERED, name: "  ", kind: "", description: "   ", scopeAndDeliverables: " ", measurementUnitId: null, referenceRate: "",
+  }), {
     name: "Escribe el nombre del servicio.",
     kind: "Elige la modalidad de contratación.",
+    description: "Escribe una descripción breve del servicio.",
+    scopeAndDeliverables: "Describe el alcance y los entregables del servicio.",
     unit: "Elige la unidad de medida.",
     referenceRate: "Indica la tarifa.",
   });
+  // En edición se puede omitir la obligatoriedad de campos aún ausentes en registros históricos.
+  assert.deepEqual(validateServiceDraft(
+    { ...REGISTERED, description: "", scopeAndDeliverables: "" },
+    { requireDescription: false, requireScopeAndDeliverables: false },
+  ), {});
   assert.ok(validateServiceDraft({ ...REGISTERED, name: "x".repeat(151) }).name);
   assert.ok(validateServiceDraft({ ...REGISTERED, description: "x".repeat(2001) }).description);
+  assert.ok(validateServiceDraft({ ...REGISTERED, scopeAndDeliverables: "x".repeat(2001) }).scopeAndDeliverables);
   for (const rate of ["0", "12", "12.5", "12.50", "999999999999.99"]) assert.deepEqual(validateServiceDraft({ ...REGISTERED, referenceRate: rate }), {}, rate);
   for (const rate of ["-1", "12.345", "1e3", "1,5", "1234567890123", "12."]) assert.ok(validateServiceDraft({ ...REGISTERED, referenceRate: rate }).referenceRate, rate);
 });
@@ -102,7 +126,9 @@ test("unidad: una base activa sin denominación es válida, como admite el backe
   assert.equal(validateServiceDraft(VALID_DRAFT, { availableBases: [{ id: 6 }], preserveStoredUnit: true }).unit, undefined, "La base guardada se conserva");
   assert.deepEqual(validateServiceDraft(REGISTERED), {});
   // La base sola viaja sin denominación.
-  assert.deepEqual(toCreateServicePayload({ ...VALID_DRAFT, measurementUnitId: 6 }), { name: "Servicio", kind: "individual", measurementUnitId: 6, referenceRate: "12.50" });
+  assert.deepEqual(toCreateServicePayload({ ...VALID_DRAFT, measurementUnitId: 6 }), {
+    name: "Servicio", kind: "individual", description: "Descripción breve.", measurementUnitId: 6, referenceRate: "12.50",
+  });
 });
 
 test("unidades registradas: sugerencias con símbolo", () => {
@@ -138,6 +164,7 @@ test("alta: con la modalidad elegida, sin código, sin descripción vacía y con
     name: "Servicio", kind: "turnkey", description: "Texto", measurementUnitId: 1, unitDenominationId: 10, referenceRate: "12.50",
   });
   assert.equal("code" in toCreateServicePayload(VALID_DRAFT), false);
+  assert.equal("scopeAndDeliverables" in toCreateServicePayload(VALID_DRAFT), false, "No viaja hasta que el backend incorpore el campo");
 });
 
 test("edición: solo campos cambiados con expectedVersion; la base arrastra la denominación", () => {
@@ -162,8 +189,22 @@ test("unidad: la denominación se muestra como Tag sin avatar y con cierre", () 
 });
 
 test("errores del formulario: 400 por campo, 409 explicados y recarga ante versión desactualizada", () => {
-  const validation = getServiceFormErrorFeedback({ status: 400, code: "VALIDATION_ERROR", fields: { "body.referenceRate": "Tarifa inválida.", "body.unitDenominationId": "Denominación inactiva.", "body.kind": "Modalidad inválida." } }, "x");
-  assert.deepEqual(validation.fieldErrors, { referenceRate: "Tarifa inválida.", unit: "Denominación inactiva.", kind: "Modalidad inválida." });
+  const validation = getServiceFormErrorFeedback({
+    status: 400,
+    code: "VALIDATION_ERROR",
+    fields: {
+      "body.referenceRate": "Tarifa inválida.",
+      "body.unitDenominationId": "Denominación inactiva.",
+      "body.kind": "Modalidad inválida.",
+      "body.scopeAndDeliverables": "Alcance inválido.",
+    },
+  }, "x");
+  assert.deepEqual(validation.fieldErrors, {
+    referenceRate: "Tarifa inválida.",
+    unit: "Denominación inactiva.",
+    kind: "Modalidad inválida.",
+    scopeAndDeliverables: "Alcance inválido.",
+  });
   assert.equal(validation.message, "Revisa los datos marcados.");
   const conflict = getServiceFormErrorFeedback({ status: 409, code: "SERVICE_VERSION_CONFLICT", message: "x" }, "x");
   assert.equal(conflict.shouldReload, true);

@@ -158,6 +158,10 @@ function ServiceFormDialog({ baseUnits, mode, onClose, onNotFound, onSaved, onSt
       availableBases: unitCatalog.prefixOptions,
       availableDenominations: unitCatalog.denominations,
       preserveStoredUnit,
+      // En edición, registros anteriores al cambio pueden no tener descripción ni alcance guardado
+      // todavía en backend; conservar compatibilidad hasta migrar el contrato.
+      requireDescription: !editing || Boolean(service?.description?.trim()),
+      requireScopeAndDeliverables: !editing || service?.scopeAndDeliverables !== undefined,
     });
     if (Object.keys(errors).length) {
       setFieldErrors(errors);

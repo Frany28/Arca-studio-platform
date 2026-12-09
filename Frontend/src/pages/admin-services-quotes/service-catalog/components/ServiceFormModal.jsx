@@ -10,13 +10,21 @@ import TextArea from "../../../../components/ui/TextArea.jsx";
 import { useDialogKeyboard } from "../../../../hooks/useDialogKeyboard.js";
 import {
   rateFromPastedText, rateFromTypedValue, SERVICE_DESCRIPTION_MAX_LENGTH, SERVICE_NAME_MAX_LENGTH,
+  SERVICE_SCOPE_MAX_LENGTH,
 } from "../utils/serviceFormValues.js";
 import ServiceModalityField from "./ServiceModalityField.jsx";
 import ServiceUnitCreateField from "./ServiceUnitCreateField.jsx";
 import ServiceUnitField from "./ServiceUnitField.jsx";
 
 const DIALOG_SELECTOR = "[data-service-form]";
-const FIELD_IDS = { name: "service-form-name", kind: "service-form-kind", unit: "service-form-unit", newUnit: "service-form-new-unit" };
+const FIELD_IDS = {
+  name: "service-form-name",
+  kind: "service-form-kind",
+  description: "service-form-description",
+  scopeAndDeliverables: "service-form-scope",
+  unit: "service-form-unit",
+  newUnit: "service-form-new-unit",
+};
 // Anotación de Figma: el mismo modal edita, con los datos completos y el título «Servicio».
 const COPY = {
   create: { title: "Nuevo servicio", submit: "Crear", submitting: "Creando...", close: "Cerrar formulario de nuevo servicio" },
@@ -32,12 +40,12 @@ const FOCUS_SELECTORS = {
 
 /**
  * Modal único de alta y edición de servicios (Figma 5764:226084): nombre, modalidad de
- * contratación, descripción opcional, unidad de medida (base + denominación), tarifa en USD y
- * «+ Crear unidad», que despliega debajo, en el mismo modal, la fila de alta de una unidad
- * (Figma 5767:342334). Esa fila ocupa su propio espacio: el contenido desplaza dentro del
- * formulario y el pie con Cancelar/Crear queda siempre visible. Cada servicio tiene una sola
- * unidad. No guarda estado propio: el borrador vive en ServiceFormDialog. El código no se muestra:
- * lo genera el sistema.
+ * contratación, descripción breve y alcance & entregables en dos columnas (una columna en móvil),
+ * unidad de medida (base + denominación), tarifa en USD y «+ Crear unidad», que despliega debajo,
+ * en el mismo modal, la fila de alta de una unidad (Figma 5767:342334). Esa fila ocupa su propio
+ * espacio: el contenido desplaza dentro del formulario y el pie con Cancelar/Crear queda siempre
+ * visible. Cada servicio tiene una sola unidad. No guarda estado propio: el borrador vive en
+ * ServiceFormDialog. El código no se muestra: lo genera el sistema.
  *
  * @param {Object} props - Modo, borrador, opciones y callbacks.
  * @param {"create"|"edit"} props.mode - Alta o edición.
@@ -48,7 +56,7 @@ const FOCUS_SELECTORS = {
  * @param {(patch: Object) => void} props.onDraftChange - Aplica cambios parciales al borrador.
  * @param {(kind: string) => void} props.onKindChange - Aplica la modalidad elegida (conserva la unidad).
  * @param {boolean} [props.kindLocked=false] - El servicio está en alguna cotización y su modalidad no cambia.
- * @param {Object} props.fieldErrors - Errores por campo (name, kind, description, unit, referenceRate).
+ * @param {Object} props.fieldErrors - Errores por campo (name, kind, description, scopeAndDeliverables, unit, referenceRate).
  * @param {string} props.submitError - Error general del envío.
  * @param {boolean} props.submitting - Envío en curso.
  * @param {Object|null} props.selectedBaseOption - Base elegida, visible aunque sea histórica y no seleccionable.
@@ -115,7 +123,7 @@ function ServiceFormModal({
         aria-labelledby="service-form-title"
         aria-busy={status === "loading" || undefined}
         data-service-form
-        className="flex max-h-[calc(100dvh-32px)] w-full max-w-[400px] flex-col overflow-hidden rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] shadow-[var(--shadow-e2)]"
+        className="flex max-h-[calc(100dvh-32px)] w-full max-w-[448px] flex-col overflow-hidden rounded-[var(--radius-3)] border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] shadow-[var(--shadow-e2)]"
         onClick={(event) => event.stopPropagation()}
       >
         <form id="service-form" className="relative flex min-h-0 flex-col gap-[16px] overflow-y-auto p-[16px]" onKeyDown={blurInputOnEnter} onSubmit={handleSubmit} noValidate>
@@ -165,21 +173,42 @@ function ServiceFormModal({
                 locked={kindLocked}
                 onChange={onKindChange}
               />
-              <TextArea
-                label="Descripción (opcional)"
-                showLabelInfo={false}
-                placeholder="Descripción del servicio."
-                value={draft.description}
-                maxLength={SERVICE_DESCRIPTION_MAX_LENGTH}
-                // Figma: caja de 130 px con 12 px de padding vertical.
-                minHeight={106}
-                state={fieldErrors.description ? "Error" : "Default"}
-                showHint={Boolean(fieldErrors.description)}
-                hintText={fieldErrors.description}
-                disabled={submitting}
-                className="max-w-none"
-                onChange={(event) => onDraftChange({ description: event.target.value }, "description")}
-              />
+              <div className="grid w-full grid-cols-1 gap-[16px] min-[480px]:grid-cols-2" data-service-description-row>
+                <TextArea
+                  id={FIELD_IDS.description}
+                  label="Descripción breve"
+                  required
+                  showLabelInfo={false}
+                  placeholder="Ej. “Cómputos métricos, especificaciones de materiales y recomendaciones de compra.”"
+                  value={draft.description}
+                  maxLength={SERVICE_DESCRIPTION_MAX_LENGTH}
+                  // Figma: caja de 130 px con 12 px de padding vertical.
+                  minHeight={106}
+                  state={fieldErrors.description ? "Error" : "Default"}
+                  showHint={Boolean(fieldErrors.description)}
+                  hintText={fieldErrors.description}
+                  disabled={submitting}
+                  className="max-w-none"
+                  onChange={(event) => onDraftChange({ description: event.target.value }, "description")}
+                />
+                <TextArea
+                  id={FIELD_IDS.scopeAndDeliverables}
+                  label="Alcance & entregables"
+                  required
+                  showLabelInfo={false}
+                  placeholder="Describe el alcance y los entregables que incluye este servicio y el formato en el que serán entregados al cliente."
+                  value={draft.scopeAndDeliverables}
+                  maxLength={SERVICE_SCOPE_MAX_LENGTH}
+                  // Figma: caja de 130 px con 12 px de padding vertical, a la par de Descripción breve.
+                  minHeight={106}
+                  state={fieldErrors.scopeAndDeliverables ? "Error" : "Default"}
+                  showHint={Boolean(fieldErrors.scopeAndDeliverables)}
+                  hintText={fieldErrors.scopeAndDeliverables}
+                  disabled={submitting}
+                  className="max-w-none"
+                  onChange={(event) => onDraftChange({ scopeAndDeliverables: event.target.value }, "scopeAndDeliverables")}
+                />
+              </div>
               <div className="flex items-start gap-[16px]">
                 <div className="flex min-w-0 flex-1 flex-col items-start gap-[8px]">
                   <ServiceUnitField
