@@ -3,11 +3,14 @@ import test from "node:test";
 
 import { calculateQuotePreview } from "../src/pages/admin-services-quotes/quote-editor/utils/quoteAmounts.js";
 import {
+  DEFAULT_QUOTE_NOTES,
   EMPTY_QUOTE_DRAFT,
   PROJECT_KIND,
   PROJECT_SOURCE,
   addServicesToLines,
   createLineFromService,
+  draftFromProject,
+  draftFromProjectRequest,
   draftFromQuote,
   findExactProjectMatch,
   isQuoteDraftDirty,
@@ -80,6 +83,11 @@ test("payload: ids, observaciones vacías como null y decimales normalizados", (
 
 test("validación local con las reglas del backend y errores del servidor sin prefijo", () => {
   const empty = validateQuoteDraft(EMPTY_QUOTE_DRAFT, calculateQuotePreview([]));
+  assert.equal(EMPTY_QUOTE_DRAFT.notes, DEFAULT_QUOTE_NOTES);
+  assert.equal(draftFromProject({ client: { id: 3, name: "Ana" }, id: 9, name: "Casa" }).notes, DEFAULT_QUOTE_NOTES);
+  assert.equal(draftFromProjectRequest({ clientId: 3, clientName: "Ana", id: 5, projectName: "Torre" }).notes, DEFAULT_QUOTE_NOTES);
+  assert.equal(isQuoteDraftDirty(EMPTY_QUOTE_DRAFT, EMPTY_QUOTE_DRAFT), false);
+  assert.equal(isQuoteDraftDirty(EMPTY_QUOTE_DRAFT, { ...EMPTY_QUOTE_DRAFT, notes: "" }), true);
   assert.deepEqual(Object.keys(empty).sort(), ["clientId", "items", "projectId"]);
   assert.equal(empty.projectId, "Selecciona primero el cliente.");
 

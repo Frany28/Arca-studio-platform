@@ -1038,11 +1038,14 @@ test("servicios incluidos: el badge de unidad sigue su variante de Figma en clar
   }
 });
 
-test("observaciones: caja de Figma a todo el ancho del formulario y 130 px de alto", async (context) => {
+const DEFAULT_NOTES = "Esta cotización no incluye el costo de materiales y equipos, la mano de obra de ejecución ni la supervisión de obra.";
+
+test("observaciones: caja de Figma a todo el ancho del formulario, 130 px de alto y texto predeterminado editable/eliminable", async (context) => {
   for (const viewport of [{ height: 1000, width: 1440 }, { height: 812, width: 375 }]) {
     const page = await openQuotes(context, createBackend(), { path: "/servicios-cotizaciones/cotizaciones/nueva", viewport });
     const notes = page.getByRole("textbox", { name: "Observaciones (opcional)" });
     await notes.waitFor();
+    assert.equal(await notes.inputValue(), DEFAULT_NOTES, `${viewport.width} px: precarga observación predeterminada`);
     const box = await notes.evaluate((textarea) => {
       // Figma 5771:452385: el marco con relleno 12/16 mide 130 px y ocupa el ancho del formulario.
       const frame = textarea.parentElement.parentElement.getBoundingClientRect();
@@ -1050,6 +1053,8 @@ test("observaciones: caja de Figma a todo el ancho del formulario y 130 px de al
       return { height: Math.round(frame.height), width: Math.round(frame.width) - Math.round(form.width) };
     });
     assert.deepEqual(box, { height: 130, width: 0 }, `${viewport.width} px`);
+    await notes.fill("");
+    assert.equal(await notes.inputValue(), "", `${viewport.width} px: el usuario puede eliminar el texto`);
   }
 });
 
@@ -1116,7 +1121,7 @@ test("proyecto nuevo: el nombre escrito se guarda como Draft; Enter y las coinci
     clientId: 3,
     items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
     newProjectName: "Casa del Lago",
-    notes: null,
+    notes: DEFAULT_NOTES,
   });
   assert.equal(backend.quotes.at(-1).project.name, "Casa del Lago");
 });
@@ -1163,7 +1168,7 @@ test("proyectos disponibles: muestra solicitudes y proyectos en proceso, y guard
   assert.deepEqual(createdBodies(backend).at(-1), {
     clientId: 3,
     items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
-    notes: null,
+    notes: DEFAULT_NOTES,
     projectRequestId: 70,
   });
   assert.deepEqual(backend.quotes.at(-1).project, { id: 70, kind: "request", name: "Casa en revisión", status: "request" });
@@ -1201,7 +1206,7 @@ test("cliente nuevo: el nombre escrito se guarda con su proyecto Draft; las coin
     items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
     newClient: { acknowledgedClientIds: [3], acknowledgedUserIds: [], name: "leonel PEREZ" },
     newProjectName: "Casa Nueva",
-    notes: null,
+    notes: DEFAULT_NOTES,
   }]);
   assert.deepEqual(backend.quotes.at(-1).client.name, "leonel PEREZ");
 });
@@ -1227,7 +1232,7 @@ test("cliente nuevo: «Usar este cliente» elige el existente y conserva el proy
     clientId: 4,
     items: [{ quantity: "1", serviceId: 1, unitRate: "14" }],
     newProjectName: "Casa Nueva",
-    notes: null,
+    notes: DEFAULT_NOTES,
   }]);
 });
 

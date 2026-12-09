@@ -7,7 +7,9 @@ import { QUOTE_INPUT_FORMATS, parseDecimalInput } from "./quoteAmounts.js";
 // API. Funciones puras: no conocen React, HTTP ni el DOM.
 
 export const QUOTE_NOTES_MAX_LENGTH = 2000;
-export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes: "", project: null });
+/** Texto predeterminado precargado en «Observaciones (opcional)» al crear una cotización; el administrador puede editarlo o borrarlo. */
+export const DEFAULT_QUOTE_NOTES = "Esta cotización no incluye el costo de materiales y equipos, la mano de obra de ejecución ni la supervisión de obra.";
+export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes: DEFAULT_QUOTE_NOTES, project: null });
 
 // Proyecto del borrador: uno existente elegido en las sugerencias o, solo en el alta, el nombre de
 // uno nuevo que el backend crea como Draft al guardar la cotización.
@@ -178,9 +180,9 @@ export function draftFromQuote(quote) {
 }
 
 /**
- * Borrador de una cotización nueva para un proyecto existente: su cliente y el propio proyecto,
- * sin conceptos ni observaciones. Usa solo los datos que devuelve `GET /projects/:id`; el
- * backend vuelve a validar cliente y proyecto al guardar.
+ * Borrador de una cotización nueva para un proyecto existente: su cliente, el propio proyecto y
+ * las observaciones predeterminadas, sin conceptos. Usa solo los datos que devuelve
+ * `GET /projects/:id`; el backend vuelve a validar cliente y proyecto al guardar.
  *
  * @param {{id: number, name: string, client?: {id: number, name: string}}} project - Proyecto leído.
  * @returns {Object|null} Borrador, o null si el proyecto no identifica a su cliente.
@@ -196,9 +198,9 @@ export function draftFromProject(project) {
 }
 
 /**
- * Borrador de una cotización nueva para una solicitud abierta: su cliente y la propia solicitud,
- * sin conceptos ni observaciones. Usa solo los datos que devuelve `GET /admin/project-requests/:id`;
- * el backend vuelve a validar cliente y solicitud al guardar.
+ * Borrador de una cotización nueva para una solicitud abierta: su cliente, la propia solicitud y
+ * las observaciones predeterminadas, sin conceptos. Usa solo los datos que devuelve
+ * `GET /admin/project-requests/:id`; el backend vuelve a validar cliente y solicitud al guardar.
  *
  * @param {{id: number, projectName: string, clientId?: number, clientName?: string|null}} request - Solicitud leída.
  * @returns {Object|null} Borrador, o null si la solicitud no identifica a su cliente.
