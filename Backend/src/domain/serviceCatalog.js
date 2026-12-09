@@ -1,4 +1,4 @@
-/*
+/*  *//*
  * Reglas puras del catálogo de servicios (tabulador). No conocen PostgreSQL ni HTTP.
  *
  * - Modalidades de contratación: `individual` («Detalle por detalle») y `turnkey` («Llave en

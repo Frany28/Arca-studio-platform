@@ -13,6 +13,15 @@ import QuoteEntityTagField from "./QuoteEntityTagField.jsx";
 // Mismo ancho base que QuoteEntityTagField (Figma 5771:451934: 320 px en escritorio, 100 % en móvil).
 const FIELD_COLUMN_CLASS = "flex w-[320px] max-w-full flex-col gap-[8px] max-[767px]:w-full";
 
+// Unidades de superficie para proyectos arquitectónicos (Figma 5770:363580: Input «Prefix select»).
+const CONSTRUCTION_AREA_UNIT_OPTIONS = Object.freeze([
+  { id: "m²", label: "m²", description: "Metro cuadrado" },
+  { id: "ft²", label: "ft²", description: "Pie cuadrado" },
+  { id: "ha", label: "ha", description: "Hectárea" },
+  { id: "yd²", label: "yd²", description: "Yarda cuadrada" },
+  { id: "km²", label: "km²", description: "Kilómetro cuadrado" },
+]);
+
 /**
  * Tag de un cliente: su nombre y la foto de su usuario de contacto, si existe.
  *
@@ -186,14 +195,18 @@ function QuoteGeneralDataSection({
           <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="constructionArea">
             <Input
               id="quote-construction-area"
-              type="Default input"
+              type="Prefix select"
               size="S"
               label="Área de construcción"
               required={false}
               showLabelInfo={false}
               showLeftIcon={false}
               showRightIcon={false}
-              placeholder="Ej. “80 m²”"
+              prefixOptions={CONSTRUCTION_AREA_UNIT_OPTIONS}
+              prefixValue="m²"
+              prefixAriaLabel="Unidad de área de construcción"
+              placeholder="Ej. 80"
+              inputMode="decimal"
               value=""
               showHint={false}
               disabled
