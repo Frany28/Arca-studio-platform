@@ -137,7 +137,12 @@ const passwordsMatchPolicy = z.string()
 const differentPhones = (body) => !body.phone || body.phone !== body.secondaryPhone;
 const differentPhonesIssue = { message: "Los teléfonos deben ser diferentes.", path: ["secondaryPhone"] };
 
-const adminUserMutationBody = z.object(adminUserMutationFields).refine(
+const adminUserCreateBody = z.object({
+  ...adminUserMutationFields,
+  // El alta de un cliente desde cotizaciones permite omitir el correo (queda en estado pending);
+  // para el resto de roles el servicio exige correo.
+  email: editableEmail,
+}).refine(
   differentPhones,
   differentPhonesIssue,
 );
@@ -156,7 +161,7 @@ const adminUserUpdateBody = z.object({
 );
 
 export const adminUserCreateSchema = z.object({
-  body: adminUserMutationBody,
+  body: adminUserCreateBody,
 });
 
 export const adminUserUpdateSchema = z.object({

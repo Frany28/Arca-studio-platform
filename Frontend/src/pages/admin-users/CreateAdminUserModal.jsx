@@ -93,7 +93,7 @@ function getInitialValues(user, roles) {
  * @param {{pending?: boolean, singleNameAllowed?: boolean}} [rules] - Reglas de la cuenta editada.
  * @returns {Record<string, string>} Errores por campo.
  */
-function validate(values, { editing = false, pending = false, singleNameAllowed = false } = {}) {
+function validate(values, { editing = false, emailOptional = false, pending = false, singleNameAllowed = false } = {}) {
   const errors = {};
   const nameWords = values.fullName.trim().split(/\s+/).filter(Boolean).length;
   if (nameWords < (pending || singleNameAllowed ? 1 : 2)) {
@@ -104,7 +104,8 @@ function validate(values, { editing = false, pending = false, singleNameAllowed 
     errors.documentNumber = "Ingresa un C.I./RIF válido.";
   }
   const email = values.email.trim();
-  if ((email || !pending || values.status !== "pending") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const requireEmail = !emailOptional && (!pending || values.status !== "pending");
+  if ((email || requireEmail) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     errors.email = "Ingresa un correo electrónico válido.";
   }
   if (!values.roleCode) errors.roleCode = "Selecciona un rol.";
@@ -156,10 +157,12 @@ function SelectField({ error, items, label, onSelect, selectedItemId }) {
   );
 }
 
-function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = [], user = null }) {
+function AdminUserFormModal({
+  emailOptional = false, mode = "create", onClose, onSubmit, open, roles = [], submitLabel, user = null,
+}) {
   const editing = mode === "edit";
   const pending = editing && user?.status === "pending";
-  const rules = { editing, pending, singleNameAllowed: editing && !String(user?.name || "").trim().includes(" ") };
+  const rules = { editing, emailOptional, pending, singleNameAllowed: editing && !String(user?.name || "").trim().includes(" ") };
   const [values, setValues] = useState(() => getInitialValues(user, roles));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
@@ -193,7 +196,7 @@ function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = 
   const buildPayload = () => ({
     companyName: values.companyName.trim() || undefined,
     documentNumber: normalizeDocumentNumber(values.documentPrefix, values.documentNumber) || undefined,
-    email: values.email.trim().toLowerCase(),
+    email: values.email.trim().toLowerCase() || (emailOptional ? undefined : ""),
     fullName: values.fullName.trim(),
     phone: values.phone ? `${values.phonePrefix}${values.phone}` : undefined,
     roleCode: values.roleCode,
@@ -358,7 +361,7 @@ function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = 
                 </div>
 
                 <div className="grid grid-cols-1 gap-[16px] border-b border-[var(--color-neutral-200)] py-[16px] sm:grid-cols-2 sm:gap-[24px]">
-                  <Input {...textInputProps("email")} label="Email" placeholder="usuario@gmail.com" type="Default input" required={!pending} showLabel showLabelInfo={false} showLeftIcon leftIcon={<Sms size="20" color="currentColor" />} showRightIcon={false} className="max-w-none" autoComplete="email" inputMode="email" />
+                  <Input {...textInputProps("email")} label="Email" placeholder="usuario@gmail.com" type="Default input" required={!pending && !emailOptional} showLabel showLabelInfo={false} showLeftIcon leftIcon={<Sms size="20" color="currentColor" />} showRightIcon={false} className="max-w-none" autoComplete="email" inputMode="email" />
                   <SelectField error={errors.roleCode} items={roleItems} label="Rol" selectedItemId={values.roleCode} onSelect={(item) => updateValue("roleCode", item.id)} />
                 </div>
 
@@ -377,7 +380,7 @@ function AdminUserFormModal({ mode = "create", onClose, onSubmit, open, roles = 
 
             <footer className="flex flex-col-reverse gap-[16px] border-t border-[var(--color-neutral-200)] p-[16px] sm:flex-row sm:items-center">
               <Button theme="Primary" type="Outline" size="M" showLeftIcon={false} showRightIcon={false} disabled={submitting} className="!h-[41px] !w-full sm:min-w-0 sm:flex-1" onClick={onClose}>Cancelar</Button>
-              <Button theme="Primary" type="Solid" size="M" showLeftIcon={false} showRightIcon={false} disabled={submitting || roles.length === 0} className="!h-[41px] !w-full sm:min-w-0 sm:flex-1" htmlType="submit" form={`${mode}-admin-user-form`}>{submitting ? (editing ? "Guardando..." : "Creando...") : (editing ? "Siguiente" : "Enviar código de activación")}</Button>
+              <Button theme="Primary" type="Solid" size="M" showLeftIcon={false} showRightIcon={false} disabled={submitting || roles.length === 0} className="!h-[41px] !w-full sm:min-w-0 sm:flex-1" htmlType="submit" form={`${mode}-admin-user-form`}>{submitting ? (editing ? "Guardando..." : "Creando...") : (editing ? "Siguiente" : (submitLabel || "Enviar código de activación"))}</Button>
             </footer>
           </>
         ) : (

@@ -1,5 +1,6 @@
-import { Edit2, Profile } from "iconsax-react";
+import { Add, Edit2, Profile } from "iconsax-react";
 
+import Button from "../../../../components/ui/Button/Button.jsx";
 import DropdownMenu from "../../../../components/ui/DropdownMenu/DropdownMenu.jsx";
 import Input from "../../../../components/ui/Input/Input.jsx";
 import Label from "../../../../components/ui/Label/Label.jsx";
@@ -79,7 +80,7 @@ function describeNewClientName({ matches, newClientName }) {
  * @param {boolean} props.disabled - Bloquea los campos durante el guardado.
  * @returns {import("react").ReactElement} Sección.
  */
-function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClientChange, onProjectChange, projectField }) {
+function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClientChange, onOpenNewUser, onProjectChange, projectField }) {
   const newProject = describeNewProjectName(projectField);
   const newClient = isNewClient(client);
 
@@ -109,6 +110,19 @@ function QuoteGeneralDataSection({ client, clientField, disabled, errors, onClie
             statusHint={describeNewClientName(clientField)}
             disabled={disabled}
           />
+          <Button
+            theme="Primary"
+            type="Solid"
+            size="S"
+            fitContent
+            showLeftIcon
+            iconLeft={<Add size="20" color="currentColor" />}
+            showRightIcon={false}
+            disabled={disabled || !onOpenNewUser}
+            onClick={onOpenNewUser}
+          >
+            Nuevo usuario
+          </Button>
         </div>
         <div className="flex w-full flex-wrap items-start gap-[16px]">
           <QuoteEntityTagField

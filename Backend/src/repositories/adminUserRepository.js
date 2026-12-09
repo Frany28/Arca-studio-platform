@@ -67,6 +67,7 @@ export async function findAdminUserConflict({ email, excludeUserId = null, phone
         exists(
           select 1 from public.users
           where deleted_at is null
+            and $1::text is not null
             and lower(email) = lower($1)
             and ($3::bigint is null or id <> $3)
         ) as email_exists,
@@ -307,7 +308,7 @@ export async function createAdminUserRecord({
           documentNumber,
           email,
           phone,
-          status === "active" ? "active" : "inactive",
+          toClientStatus(status),
         ],
       );
       clientId = clientResult.rows[0].id;

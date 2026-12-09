@@ -24,9 +24,13 @@ import {
   validateQuoteDraft,
 } from "../utils/quoteDraft.js";
 import { QuoteClientMatchesDialog, QuoteCreatedDialog, QuoteDiscardDialog } from "./QuoteEditorDialogs.jsx";
+import CreateAdminUserModal from "../../../admin-users/CreateAdminUserModal.jsx";
 import QuoteGeneralDataSection from "./QuoteGeneralDataSection.jsx";
 import QuoteItemsTable from "./QuoteItemsTable.jsx";
 import QuoteServicePicker from "./QuoteServicePicker.jsx";
+
+// Rol fijo al crear un cliente desde «Nueva cotización» (el selector solo ofrece Cliente).
+const QUOTE_CLIENT_ROLES = Object.freeze([{ code: "client", name: "Cliente" }]);
 
 /**
  * Divisoria de 1 px entre secciones del formulario (Figma «Line 3–6»).
@@ -66,6 +70,7 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
   // Coincidencias del cliente nuevo pendientes de decisión antes de guardar (vacío: sin diálogo).
   const [clientMatches, setClientMatches] = useState([]);
   const [checkingMatches, setCheckingMatches] = useState(false);
+  const [newUserOpen, setNewUserOpen] = useState(false);
   // Misma regla que el backend: 16 % fijo al crear; al editar, el IVA de la versión guardada.
   const referenceVat = resolveQuoteReferenceVat({ stored: quote?.referenceVat });
   // La tasa es texto: depender de ella (no del objeto) evita recalcular en cada render.
@@ -213,7 +218,25 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
     if (project) actions.setProject(project);
   }
 
+  /**
+   * Crea el cliente desde el modal «Nuevo usuario» (sin exigir correo ni enviar código de
+   * activación) y lo selecciona automáticamente en el campo «Nombre del cliente».
+   *
+   * @param {Object} payload - Datos del formulario de CreateAdminUserModal.
+   * @returns {Promise<void>}
+   */
+  async function handleCreateQuoteClient(payload) {
+    const response = await api.admin.createUser(payload);
+    const created = response?.user;
+    if (created?.clientId != null) {
+      projectField.resetSearch();
+      changeClient({ id: created.clientId, name: created.name, profilePhotoUrl: "" });
+    }
+    setNewUserOpen(false);
+  }
+
   return (
+    <>
     <form ref={formRef} className="flex flex-col gap-[48px]" noValidate onKeyDown={blurInputOnEnter} onSubmit={handleSubmit} aria-busy={submitting || undefined}>
       <SectionDivider />
       <QuoteGeneralDataSection
@@ -222,6 +245,7 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         projectField={projectField}
         errors={errors}
         disabled={submitting}
+        onOpenNewUser={mode === "create" ? () => setNewUserOpen(true) : undefined}
         onClientChange={(client) => changeClient(client ? { id: client.id, name: client.name, profilePhotoUrl: client.profilePhotoUrl || "" } : null)}
         onProjectChange={changeProject}
       />
@@ -319,6 +343,17 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
       {/* Cancelar navega al listado: con cambios, el bloqueo lo detiene y aquí se confirma. */}
       <QuoteDiscardDialog open={guard.blocked} onStay={guard.reset} onDiscard={guard.proceed} />
     </form>
+    {newUserOpen ? (
+      <CreateAdminUserModal
+        open
+        roles={QUOTE_CLIENT_ROLES}
+        emailOptional
+        submitLabel="Crear usuario"
+        onClose={() => setNewUserOpen(false)}
+        onCreate={handleCreateQuoteClient}
+      />
+    ) : null}
+    </>
   );
 }
 

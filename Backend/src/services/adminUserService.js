@@ -174,26 +174,38 @@ export async function archiveAdminUserNote({ actorUserId, noteId, userId }) {
  * @throws {Error} Cuando una validación o dependencia impide completar la operación.
  */
 export async function createAdminUser(payload) {
+  const email = payload.email || null;
+  if (!email && payload.roleCode !== "client") {
+    throw new ValidationError(undefined, { email: "Ingresa el correo electrónico." });
+  }
   const conflict = await findAdminUserConflict({
-    email: payload.email,
+    email,
     phone: payload.phone,
     secondaryPhone: payload.secondaryPhone,
   });
-  if (conflict.email_exists) {
+  if (email && conflict.email_exists) {
     throw new ConflictError("EMAIL_ALREADY_EXISTS", "Este correo electrónico ya está registrado.");
   }
   if (conflict.phone_exists) {
     throw new ConflictError("PHONE_ALREADY_EXISTS", "Uno de los teléfonos ya está registrado.");
   }
 
-  const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString("base64url"), 10);
+  // En PostgreSQL una cuenta sin correo debe quedar en `pending` y sin password_hash
+  // (chk_users_identity_unless_pending / chk_users_pending_without_password); su ficha comercial
+  // en `clients` queda `active` para poder cotizar de inmediato.
+  const withoutEmail = !email;
+  const passwordHash = withoutEmail
+    ? null
+    : await bcrypt.hash(crypto.randomBytes(32).toString("base64url"), 10);
   let created;
   try {
     created = await createAdminUserRecord({
       ...payload,
+      email,
       firstName: payload.fullName.firstName,
       lastName: payload.fullName.lastName,
       passwordHash,
+      status: withoutEmail ? "pending" : payload.status,
     });
   } catch (error) {
     if (error?.code === "23505") {

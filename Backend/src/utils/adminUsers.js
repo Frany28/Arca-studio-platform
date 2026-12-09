@@ -8,6 +8,7 @@
 export function mapAdminUser(row = {}) {
   return {
     id: Number(row.id),
+    ...(row.client_id != null ? { clientId: Number(row.client_id) } : {}),
     name: [row.first_name, row.last_name].filter(Boolean).join(" ") || row.email,
     email: row.email,
     role: {
