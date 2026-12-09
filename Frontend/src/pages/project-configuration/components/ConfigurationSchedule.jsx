@@ -1,4 +1,5 @@
-import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton, updateScheduleRow } from "./ConfigurationScheduleControls.jsx";
+import { updateScheduleRow } from "../utils/projectConfigurationForm.js";
+import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton } from "./ConfigurationScheduleControls.jsx";
 
 const WARRANTY_FIELDS = [
   ["product", "Producto", 150], ["model", "Modelo", 100], ["code", "Código", 100],

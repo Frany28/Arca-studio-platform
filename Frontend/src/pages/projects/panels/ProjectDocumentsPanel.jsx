@@ -30,34 +30,34 @@ function CloudAddIcon({ className }) {
     >
       <path
         d="M3.69352 7.41406C0.573516 7.63406 0.573516 12.1741 3.69352 12.3941H4.97354"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-miterlimit="10"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeMiterlimit="10"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
         d="M3.72685 7.4131C1.58685 1.45977 10.6135 -0.920228 11.6468 5.3331C14.5335 5.69977 15.7002 9.54644 13.5135 11.4598C12.8468 12.0664 11.9868 12.3998 11.0868 12.3931H11.0268"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-miterlimit="10"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeMiterlimit="10"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
         d="M11.3332 11.0208C11.3332 11.5142 11.2265 11.9808 11.0265 12.3942C10.9732 12.5142 10.9132 12.6275 10.8465 12.7342C10.2732 13.7008 9.21317 14.3542 7.99984 14.3542C6.7865 14.3542 5.72649 13.7008 5.15316 12.7342C5.08649 12.6275 5.02652 12.5142 4.97319 12.3942C4.77319 11.9808 4.6665 11.5142 4.6665 11.0208C4.6665 9.18083 6.15984 7.6875 7.99984 7.6875C9.83984 7.6875 11.3332 9.18083 11.3332 11.0208Z"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-miterlimit="10"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeMiterlimit="10"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
         d="M6.96045 11.0205L7.62044 11.6805L9.04045 10.3672"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -75,17 +75,17 @@ function TickCircleIcon({ className }) {
     >
       <path
         d="M8.00016 14.6673C11.6668 14.6673 14.6668 11.6673 14.6668 8.00065C14.6668 4.33398 11.6668 1.33398 8.00016 1.33398C4.3335 1.33398 1.3335 4.33398 1.3335 8.00065C1.3335 11.6673 4.3335 14.6673 8.00016 14.6673Z"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
       <path
         d="M5.1665 7.99995L7.05317 9.88661L10.8332 6.11328"
-        stroke="#09AE41"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
@@ -98,7 +98,7 @@ function ProgressSection({ icon, children }) {
         size="S"
         type="Outline"
         icon={icon}
-        className="text-[#09AE41]"
+        className="text-[var(--color-success-200)]"
       />
       <p className="whitespace-nowrap text-heading-8 text-[var(--color-text-200)]">
         {children}

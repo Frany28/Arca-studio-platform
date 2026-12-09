@@ -16,6 +16,7 @@ const denominationText = z.string({ error: "Es obligatorio." })
 
 /**
  * Comprueba la fecha de creación y el id del último registro de la página anterior.
+ * Permite omitir el cursor en la primera página y rechaza valores malformados antes de consultar PostgreSQL.
  *
  * @param {string|undefined} value - Cursor opaco recibido.
  * @returns {boolean} true si el cursor está ausente o es válido.

@@ -30,7 +30,7 @@ function VerifyIdentityStep({
   const maskedPhone = maskPhone(phone, phonePrefix);
 
   const optionRowClassName =
-    "group flex w-full cursor-pointer items-start gap-[12px] border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] px-0 py-[20px] text-left transition-colors duration-150 hover:border-[var(--color-neutral-300)] hover:bg-[var(--color-neutral-10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-10)] disabled:cursor-not-allowed disabled:opacity-60 dark:hover:border-[#4A4A4A] dark:hover:bg-[rgba(42,41,41,0.10)]";
+    "group flex w-full cursor-pointer items-start gap-[12px] border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)] px-0 py-[20px] text-left transition-colors duration-150 hover:border-[var(--color-neutral-300)] hover:bg-[var(--color-neutral-10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary-10)] disabled:cursor-not-allowed disabled:opacity-60";
 
   return (
     <section

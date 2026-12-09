@@ -6,9 +6,9 @@ import DateRangeField from "../../../components/ui/DateRangePicker/DateRangeFiel
 import InfoHint from "../../../components/ui/Tooltip/InfoHint.jsx";
 import { DEFAULT_IN_PROCESS_STAGE_PROGRESS, PROJECT_CONFIGURATION_LIMITS } from "../../../../../Backend/src/domain/projectConfiguration.js";
 import { PROJECT_STATUS } from "../../../../../Backend/src/domain/projectStatus.js";
-import { configurationFieldProps, previewProgress, STAGE_STATUS_ITEMS } from "../utils/projectConfigurationForm.js";
+import { configurationFieldProps, previewProgress, STAGE_STATUS_ITEMS, updateScheduleRow } from "../utils/projectConfigurationForm.js";
 import { ConfigurationSelect } from "./ConfigurationFields.jsx";
-import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton, updateScheduleRow } from "./ConfigurationScheduleControls.jsx";
+import { ScheduleAddButton, ScheduleInput, ScheduleRemoveButton } from "./ConfigurationScheduleControls.jsx";
 
 /** Reutiliza el calendario de Cotizaciones sin alterar el contrato de fechas YYYY-MM-DD. */
 function ProjectDateField({ ariaLabel, disabled, error, label, onChange, range = false, required = false, value }) {

@@ -4,10 +4,6 @@ import Input from "../../../components/ui/Input/Input.jsx";
 import { configurationFieldProps } from "../utils/projectConfigurationForm.js";
 
 /** Componentes compartidos por las fases, hitos y garantías; usan los tokens de ARCA. */
-export function updateScheduleRow(rows, index, key, value) {
-  return rows.map((row, current) => current === index ? { ...row, [key]: value } : row);
-}
-
 export function ScheduleInput({ label, error, type, value, onChange, ...props }) {
   return (
     <Input {...configurationFieldProps(label, error)} {...props} value={value ?? ""}

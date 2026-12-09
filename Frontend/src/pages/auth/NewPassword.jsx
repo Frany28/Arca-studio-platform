@@ -6,6 +6,7 @@ import group1Logo from "../../assets/logos/Group 1.svg";
 import AuthLayout from "../../components/layout/AuthLayout.jsx";
 import ExpiredLinkCard from "../../components/ExpiredLinkCard.jsx";
 import Button from "../../components/ui/Button/Button.jsx";
+import HintText from "../../components/ui/HintText/HintText.jsx";
 import Input from "../../components/ui/Input/Input.jsx";
 
 const PASSWORD_REQUIREMENTS = [
@@ -310,9 +311,7 @@ function NewPassword({ variant = "reset" }) {
             />
 
             {formError ? (
-              <div className="rounded-[var(--radius-4)] border border-red-300 bg-[#fff1f0] p-[12px] text-sm text-[#9a1f1f]">
-                {formError}
-              </div>
+              <HintText state="Error" hintText={formError} />
             ) : null}
 
             <Button

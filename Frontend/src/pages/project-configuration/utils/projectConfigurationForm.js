@@ -192,6 +192,19 @@ export function toGeneralPayload(form) {
 }
 
 /**
+ * Actualiza una propiedad de una fila concreta dentro de una lista de seguimiento o garantías.
+ *
+ * @param {Object[]} rows - Lista actual de filas.
+ * @param {number} index - Índice de la fila a modificar.
+ * @param {string} key - Clave de la propiedad.
+ * @param {unknown} value - Nuevo valor.
+ * @returns {Object[]} Nueva lista con la fila actualizada.
+ */
+export function updateScheduleRow(rows, index, key, value) {
+  return rows.map((row, current) => (current === index ? { ...row, [key]: value } : row));
+}
+
+/**
  * Valores editables de «Seguimiento». Cada fila conserva una clave local estable para React.
  *
  * @param {Object|null} configuration - Configuración de la API.
