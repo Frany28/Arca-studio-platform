@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  QUOTE_CONSTRUCTION_AREA_UNITS,
   QUOTE_MAX_ITEMS,
   QUOTE_NOTES_MAX_LENGTH,
   QUOTE_SORT_DIRECTIONS,
@@ -183,21 +184,76 @@ const projectType = z.enum(["residential", "commercial", "corporate", "advertisi
   error: "Selecciona un tipo de proyecto válido.",
 });
 
+// Datos generales opcionales del proyecto: siguen las mismas reglas de `projectConfigurationSchemas.js`
+// (área positiva en NUMERIC(10,2), unidad arquitectónica tal cual y coordenadas decimales en pareja).
+const optionalConstructionArea = z.number({ error: "Escribe un área de construcción válida." })
+  .positive("El área debe ser mayor que cero.")
+  .max(99999999.99, "El área supera el máximo permitido.")
+  .nullable()
+  .optional();
+
+const optionalAreaUnit = z.enum(QUOTE_CONSTRUCTION_AREA_UNITS, {
+  error: "Selecciona una unidad de área válida.",
+}).optional();
+
+const optionalProjectLocation = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 255, "Admite como máximo 255 caracteres.");
+
+const optionalLatitude = z.number({ error: "La latitud debe ser un número decimal." })
+  .min(-90, "La latitud debe estar entre -90 y 90.")
+  .max(90, "La latitud debe estar entre -90 y 90.")
+  .nullable()
+  .optional();
+
+const optionalLongitude = z.number({ error: "La longitud debe ser un número decimal." })
+  .min(-180, "La longitud debe estar entre -180 y 180.")
+  .max(180, "La longitud debe estar entre -180 y 180.")
+  .nullable()
+  .optional();
+
+const optionalProjectGeneralFields = {
+  areaUnit: optionalAreaUnit,
+  constructionArea: optionalConstructionArea,
+  latitude: optionalLatitude,
+  location: optionalProjectLocation,
+  longitude: optionalLongitude,
+  projectType: projectType.optional(),
+};
+
+/**
+ * Exige que latitud y longitud se envíen juntas (ambas decimales, ambas null para limpiar o ambas
+ * ausentes). Mantiene la misma regla de coordenadas que la configuración de proyectos.
+ *
+ * @param {{ latitude?: number|null, longitude?: number|null }} body - Cuerpo recibido.
+ * @param {import("zod").RefinementCtx} context - Contexto de Zod para registrar el error.
+ * @returns {void}
+ */
+function assertCoordinatePair(body, context) {
+  const bothOmitted = body.latitude === undefined && body.longitude === undefined;
+  const bothNull = body.latitude === null && body.longitude === null;
+  const bothPresent = typeof body.latitude === "number" && typeof body.longitude === "number";
+  if (!bothOmitted && !bothNull && !bothPresent) {
+    context.addIssue({ code: "custom", message: "Latitud y longitud deben enviarse juntas.", path: ["latitude"] });
+  }
+}
+
 // El alta admite un cliente nuevo y un proyecto nuevo por nombre, y un identificador de envío
 // opcional: con él es idempotente; sin él (clientes anteriores a la idempotencia) se comporta como antes.
 export const quoteCreateSchema = z.object({
   body: z.object({
     ...quoteContent,
+    ...optionalProjectGeneralFields,
     clientId: bodyId.optional(),
     newClient: newClient.optional(),
     newProjectName: newProjectName.optional(),
     projectId: bodyId.optional(),
     projectRequestId: bodyId.optional(),
-    projectType: projectType.optional(),
     submissionId: z.uuid({ error: "Identificador de envío inválido." }).optional(),
   }).strict().superRefine((body, context) => {
     assertSingleProjectSelection(body, context);
     assertSingleClientSelection(body, context);
+    assertCoordinatePair(body, context);
   }),
 });
 
@@ -225,15 +281,16 @@ export const quoteUpdateSchema = z.object({
   params: quoteIdParams,
   body: z.object({
     ...quoteContent,
+    ...optionalProjectGeneralFields,
     expectedVersion: z.number({ error: "Indica la versión vigente que estás editando." }).int().min(1),
     projectId: bodyId.optional(),
     projectRequestId: bodyId.optional(),
-    projectType: projectType.optional(),
   }).strict().superRefine((body, context) => {
     const selected = Number(body.projectId !== undefined) + Number(body.projectRequestId !== undefined);
     if (selected !== 1) {
       context.addIssue({ code: "custom", message: "Selecciona un proyecto o una solicitud.", path: ["projectId"] });
     }
+    assertCoordinatePair(body, context);
   }),
 });
 

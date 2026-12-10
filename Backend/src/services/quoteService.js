@@ -20,7 +20,7 @@ import { ensureQuotePdf } from "./quotePdfService.js";
 import { calculateQuoteTotals } from "../domain/quoteTotals.js";
 import { insertPendingClientAccount } from "../repositories/adminUserRepository.js";
 import { insertAuditLog } from "../repositories/auditLogRepository.js";
-import { updateProjectType } from "../repositories/projectDraftRepository.js";
+import { updateProjectGeneralFields } from "../repositories/projectDraftRepository.js";
 import {
   findQuoteClient,
   findQuoteClientNameMatches,
@@ -415,6 +415,36 @@ async function createQuoteDraftProject(client, options) {
 }
 
 /**
+ * Extrae los datos generales opcionales del proyecto recibidos en el alta o edición de una
+ * cotización (`projectType`, `constructionArea`, `areaUnit`, `location`, `latitude`, `longitude`).
+ *
+ * @param {object} payload - Cuerpo validado por quoteCreateSchema o quoteUpdateSchema.
+ * @returns {{ areaUnit?: string, constructionArea?: number|null, latitude?: number|null,
+ *   location?: string|null, longitude?: number|null, projectType?: string }} Campos generales.
+ */
+function extractProjectGeneralFields(payload) {
+  return {
+    areaUnit: payload.areaUnit,
+    constructionArea: payload.constructionArea,
+    latitude: payload.latitude,
+    location: payload.location,
+    longitude: payload.longitude,
+    projectType: payload.projectType,
+  };
+}
+
+/**
+ * Indica si la cotización trae al menos un dato general del proyecto para persistir en `projects`.
+ * Permite omitir la actualización de `public.projects` cuando los campos opcionales no se enviaron.
+ *
+ * @param {object} fields - Campos devueltos por extractProjectGeneralFields.
+ * @returns {boolean} true si al menos un campo fue informado.
+ */
+function hasProjectGeneralFields(fields) {
+  return Object.values(fields).some((value) => value !== undefined);
+}
+
+/**
  * Crea cotización, versión, conceptos, reserva PDF y proyecto draft opcional atómicamente.
  * Tras liberar la transacción intenta almacenar el documento; su disponibilidad se devuelve en pdf.
  * El código COT-001 deriva del id reservado y el envío mantiene su idempotencia existente.
@@ -464,17 +494,23 @@ export async function createQuote({ payload, user }) {
       const code = formatGeneratedQuoteCode(quoteId);
       // El draft (con su comprobación de nombre) se crea antes de escribir la cotización: un nombre
       // ocupado se rechaza sin escrituras previas, y el ROLLBACK revierte todo si algo falla después.
+      const projectFields = extractProjectGeneralFields(payload);
       const project = participants.project
         ?? await createQuoteDraftProject(client, {
+          areaUnit: projectFields.areaUnit ?? null,
           clientId,
+          constructionArea: projectFields.constructionArea ?? null,
+          latitude: projectFields.latitude ?? null,
+          location: projectFields.location ?? null,
+          longitude: projectFields.longitude ?? null,
           name: payload.newProjectName,
-          projectType: payload.projectType ?? null,
+          projectType: projectFields.projectType ?? null,
           quoteId,
           userId: user.id,
         });
-      // Si se eligió un proyecto existente y se indicó tipo de proyecto, se guarda en `projects.project_type`.
-      if (participants.project && payload.projectType && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST) {
-        await updateProjectType(client, { projectId: participants.project.id, projectType: payload.projectType });
+      // Si se eligió un proyecto existente y se enviaron datos generales, se guardan en `public.projects`.
+      if (participants.project && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST && hasProjectGeneralFields(projectFields)) {
+        await updateProjectGeneralFields(client, { ...projectFields, projectId: participants.project.id });
       }
       if (account) {
         await insertAuditLog({
@@ -575,14 +611,15 @@ export async function updateQuote({ payload, quoteId, user }) {
         projectRequestId: payload.projectRequestId,
         referenceVat,
       };
-      const projectTypeUpdated = Boolean(
-        payload.projectType && participants.project && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST,
+      const projectFields = extractProjectGeneralFields(payload);
+      const projectFieldsUpdated = Boolean(
+        participants.project && participants.project.kind !== QUOTE_PROJECT_KIND.REQUEST && hasProjectGeneralFields(projectFields),
       );
-      if (projectTypeUpdated) {
-        await updateProjectType(client, { projectId: participants.project.id, projectType: payload.projectType });
+      if (projectFieldsUpdated) {
+        await updateProjectGeneralFields(client, { ...projectFields, projectId: participants.project.id });
       }
       if (!hasQuoteContentChanged(toStoredContent(current), next)) {
-        return { changed: projectTypeUpdated, quote: current };
+        return { changed: projectFieldsUpdated, quote: current };
       }
 
       await retireCurrentQuoteVersion(client, quoteId);

@@ -116,3 +116,46 @@ test("opciones: el cursor de clientes no se confunde con el cursor compuesto de 
   assert.ok(errorPaths(quoteClientOptionsSchema, { query: { cursor: targetCursor } }).includes("query.cursor"));
   assert.ok(errorPaths(quoteProjectOptionsSchema, { params: { clientId: "3" }, query: { cursor: clientCursor } }).includes("query.cursor"));
 });
+
+test("alta y edición: datos generales opcionales del proyecto (área, unidad tal cual, ubicación y coordenadas decimales)", () => {
+  const validProjectMeta = {
+    areaUnit: "m²",
+    constructionArea: 245.5,
+    latitude: 10.665528,
+    location: "  Maracaibo, Zulia  ",
+    longitude: -71.595861,
+    projectType: "residential",
+  };
+  const created = quoteCreateSchema.parse({ body: { ...VALID_CREATE_BODY, ...validProjectMeta } }).body;
+  assert.equal(created.areaUnit, "m²");
+  assert.equal(created.constructionArea, 245.5);
+  assert.equal(created.location, "Maracaibo, Zulia");
+  assert.equal(created.latitude, 10.665528);
+  assert.equal(created.longitude, -71.595861);
+  assert.equal(created.projectType, "residential");
+
+  const updated = quoteUpdateSchema.parse({
+    body: { ...VALID_BODY, areaUnit: "ft²", expectedVersion: 1, latitude: null, location: "   ", longitude: null },
+    params: { quoteId: "5" },
+  }).body;
+  assert.equal(updated.areaUnit, "ft²");
+  assert.equal(updated.location, null);
+  assert.equal(updated.latitude, null);
+  assert.equal(updated.longitude, null);
+
+  const invalidCases = [
+    [{ ...VALID_CREATE_BODY, constructionArea: 0 }, "body.constructionArea"],
+    [{ ...VALID_CREATE_BODY, constructionArea: -12 }, "body.constructionArea"],
+    [{ ...VALID_CREATE_BODY, constructionArea: 100000000 }, "body.constructionArea"],
+    [{ ...VALID_CREATE_BODY, areaUnit: "mts" }, "body.areaUnit"],
+    [{ ...VALID_CREATE_BODY, location: "x".repeat(256) }, "body.location"],
+    [{ ...VALID_CREATE_BODY, latitude: 91, longitude: -71 }, "body.latitude"],
+    [{ ...VALID_CREATE_BODY, latitude: 10, longitude: -181 }, "body.longitude"],
+    [{ ...VALID_CREATE_BODY, latitude: 10.5 }, "body.latitude"],
+    [{ ...VALID_CREATE_BODY, longitude: -71.5 }, "body.latitude"],
+    [{ ...VALID_CREATE_BODY, latitude: 10.5, longitude: null }, "body.latitude"],
+  ];
+  for (const [body, path] of invalidCases) {
+    assert.ok(errorPaths(quoteCreateSchema, { body }).includes(path), `${path} en ${JSON.stringify(errorPaths(quoteCreateSchema, { body }))}`);
+  }
+});

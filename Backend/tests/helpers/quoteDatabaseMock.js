@@ -195,12 +195,60 @@ export function createQuoteDatabaseMock() {
     }
     if (text.includes("pg_get_serial_sequence('public.projects', 'id')")) return result([{ id: String(state.nextProjectId++) }]);
     if (text.startsWith("insert into public.projects")) {
-      const [id, clientId, createdBy, name, status, publicSlug] = params;
+      const [
+        id, clientId, createdBy, name, projectType, constructionArea, areaUnit,
+        location, latitude, longitude, status, publicSlug,
+      ] = params;
       const taken = [...state.projects.values()].some((candidate) => candidate.clientId === clientId && candidate.isAvailable
         && candidate.name.toLowerCase() === name.toLowerCase());
       if (taken) throw Object.assign(new Error("duplicate key"), { code: "23505", constraint: "uq_projects_client_active_name" });
-      state.projects.set(Number(id), { clientId, createdBy, id: Number(id), isAvailable: true, name, publicSlug, status });
-      return result([{ id: String(id), name }]);
+      const storedAreaUnit = areaUnit ?? "mts";
+      state.projects.set(Number(id), {
+        areaUnit: storedAreaUnit,
+        clientId,
+        constructionArea,
+        createdBy,
+        id: Number(id),
+        isAvailable: true,
+        latitude,
+        location,
+        longitude,
+        name,
+        projectType,
+        publicSlug,
+        status,
+      });
+      return result([{
+        area_unit: storedAreaUnit,
+        construction_area: constructionArea,
+        id: String(id),
+        location,
+        location_latitude: latitude,
+        location_longitude: longitude,
+        name,
+        project_type: projectType,
+      }]);
+    }
+    if (text.startsWith("update public.projects set project_type = case when")) {
+      const [
+        projectId,
+        hasProjectType, projectType,
+        hasConstructionArea, constructionArea,
+        hasAreaUnit, areaUnit,
+        hasLocation, location,
+        hasLatitude, latitude,
+        hasLongitude, longitude,
+      ] = params;
+      const project = state.projects.get(Number(projectId));
+      if (project && project.isAvailable) {
+        if (hasProjectType) project.projectType = projectType;
+        if (hasConstructionArea) project.constructionArea = constructionArea;
+        if (hasAreaUnit) project.areaUnit = areaUnit;
+        if (hasLocation) project.location = location;
+        if (hasLatitude) project.latitude = latitude;
+        if (hasLongitude) project.longitude = longitude;
+      }
+      return result([], project?.isAvailable ? 1 : 0);
     }
     // Carpetas predeterminadas del draft (ensureProjectSystemFolders): bloqueo, alta por nivel y árbol.
     if (text.startsWith("select id from public.projects where id = $1 and deleted_at is null for update")) {

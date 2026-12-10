@@ -132,6 +132,11 @@ export function getProjectDetail({
  * @param {number} options.clientId - Cliente registrado y disponible.
  * @param {string} options.name - Nombre normalizado y validado (normalizeProjectName).
  * @param {string|null} [options.projectType=null] - Tipo de proyecto opcional (`residential`, `commercial`, `corporate`, `advertising_stand`).
+ * @param {number|null} [options.constructionArea=null] - Área de construcción opcional.
+ * @param {string|null} [options.areaUnit=null] - Unidad de superficie opcional (`m²`, `ft²`, `ha`, `yd²`, `km²`).
+ * @param {string|null} [options.location=null] - Ubicación opcional del proyecto.
+ * @param {number|null} [options.latitude=null] - Latitud decimal opcional del proyecto.
+ * @param {number|null} [options.longitude=null] - Longitud decimal opcional del proyecto.
  * @param {number} options.userId - Administrador que guarda la cotización.
  * @param {number} [options.quoteId] - Cotización que origina el proyecto (auditoría).
  * @param {"quote"|"manual"} [options.origin="quote"] - Origen del borrador: una cotización o el alta
@@ -140,7 +145,19 @@ export function getProjectDetail({
  * @throws {ConflictError} PROJECT_NAME_ALREADY_EXISTS si el nombre ya existe en un proyecto o
  *   en una solicitud activa del cliente.
  */
-export async function createDraftProject(client, { clientId, name, origin = "quote", projectType = null, quoteId = null, userId }) {
+export async function createDraftProject(client, {
+  areaUnit = null,
+  clientId,
+  constructionArea = null,
+  latitude = null,
+  location = null,
+  longitude = null,
+  name,
+  origin = "quote",
+  projectType = null,
+  quoteId = null,
+  userId,
+}) {
   const existing = await findExistingProjectNameForClient(clientId, name, { executor: client });
   if (existing) {
     throw new ConflictError(
@@ -153,7 +170,9 @@ export async function createDraftProject(client, { clientId, name, origin = "quo
 
   const id = await reserveProjectId(client);
   const publicSlug = `${slugifyProjectName(name).slice(0, DRAFT_SLUG_BASE_MAX_LENGTH).replace(/-+$/, "")}-${id}`;
-  const project = await insertDraftProject(client, { clientId, id, name, projectType, publicSlug, userId });
+  const project = await insertDraftProject(client, {
+    areaUnit, clientId, constructionArea, id, latitude, location, longitude, name, projectType, publicSlug, userId,
+  });
   // Árbol predeterminado del catálogo en la misma transacción: si algo falla después, el proyecto
   // y sus carpetas se revierten juntos.
   await ensureProjectSystemFolders(client, { createdBy: userId, projectId: project.id });
@@ -162,7 +181,17 @@ export async function createDraftProject(client, { clientId, name, origin = "quo
     description: origin === "manual" ? "Proyecto draft creado desde «Nuevo proyecto»" : "Proyecto draft creado al guardar una cotización",
     entityId: project.id,
     entityType: "project",
-    newValues: { clientId, name: project.name, ...(projectType ? { projectType } : {}), quoteId, status: PROJECT_STATUS.DRAFT },
+    newValues: {
+      clientId,
+      name: project.name,
+      ...(projectType ? { projectType } : {}),
+      ...(constructionArea != null ? { constructionArea } : {}),
+      ...(areaUnit ? { areaUnit } : {}),
+      ...(location ? { location } : {}),
+      ...(latitude != null && longitude != null ? { latitude, longitude } : {}),
+      quoteId,
+      status: PROJECT_STATUS.DRAFT,
+    },
     userId,
   }, client);
   return project;

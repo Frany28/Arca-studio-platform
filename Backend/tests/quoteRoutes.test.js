@@ -655,3 +655,42 @@ test("historial de PDF: versiones comerciales con su documento, autor y estado; 
   assert.equal((await server.send("GET", "/1/pdf/versions?cursor=no-valido")).status, 400);
   assert.equal((await server.send("GET", "/1/pdf/versions?limit=101")).status, 400);
 });
+
+test("datos generales del proyecto: se guardan al crear un borrador y al actualizar un proyecto existente", async (context) => {
+  const server = await startServer(context);
+  const { projectId: _omit, ...withoutProject } = VALID_CREATE;
+  const draftResponse = await server.send("POST", "", {
+    ...withoutProject,
+    areaUnit: "m²",
+    constructionArea: 320.75,
+    latitude: 10.665528,
+    location: "Maracaibo, Zulia",
+    longitude: -71.595861,
+    newProjectName: "Villa El Milagro",
+    projectType: "residential",
+    submissionId: randomUUID(),
+  });
+  assert.equal(draftResponse.status, 201);
+  const createdProject = server.database.state.projects.get(draftResponse.body.quote.project.id);
+  assert.equal(createdProject.projectType, "residential");
+  assert.equal(createdProject.constructionArea, 320.75);
+  assert.equal(createdProject.areaUnit, "m²");
+  assert.equal(createdProject.location, "Maracaibo, Zulia");
+  assert.equal(createdProject.latitude, 10.665528);
+  assert.equal(createdProject.longitude, -71.595861);
+
+  const editResponse = await server.send("PATCH", `/${draftResponse.body.quote.id}`, {
+    ...withoutProject,
+    areaUnit: "ft²",
+    constructionArea: 3450,
+    expectedVersion: 1,
+    projectId: createdProject.id,
+  });
+  assert.equal(editResponse.status, 200);
+  assert.equal(editResponse.body.changed, true);
+  assert.equal(createdProject.constructionArea, 3450);
+  assert.equal(createdProject.areaUnit, "ft²");
+  assert.equal(createdProject.location, "Maracaibo, Zulia", "los campos omitidos no se sobrescriben");
+  assert.equal(createdProject.latitude, 10.665528);
+  assert.equal(createdProject.longitude, -71.595861);
+});

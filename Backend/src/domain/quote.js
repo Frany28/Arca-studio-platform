@@ -19,6 +19,8 @@ import { parseScaledDecimal } from "../utils/scaledDecimal.js";
 export const QUOTE_CURRENCY = "USD";
 export const QUOTE_PROJECT_KIND = Object.freeze({ PROJECT: "project", REQUEST: "request" });
 export const QUOTE_NOTES_MAX_LENGTH = 2000;
+/** Unidades de superficie arquitectónica admitidas en `projects.area_unit` al cotizar. */
+export const QUOTE_CONSTRUCTION_AREA_UNITS = Object.freeze(["m²", "ft²", "ha", "yd²", "km²"]);
 /** Conceptos admitidos por cotización: acota el tamaño de la petición y del PDF. */
 export const QUOTE_MAX_ITEMS = 100;
 
@@ -175,11 +177,30 @@ export function hasQuoteContentChanged(current, next) {
  * @param {number} [payload.projectRequestId] - Solicitud de proyecto abierta.
  * @param {string} [payload.newProjectName] - Nombre normalizado del proyecto nuevo.
  * @param {string} [payload.projectType] - Tipo de proyecto opcional.
+ * @param {number|null} [payload.constructionArea] - Área de construcción opcional.
+ * @param {string} [payload.areaUnit] - Unidad de superficie opcional (`m²`, `ft²`, `ha`, `yd²`, `km²`).
+ * @param {string|null} [payload.location] - Ubicación opcional del proyecto.
+ * @param {number|null} [payload.latitude] - Latitud decimal opcional del proyecto.
+ * @param {number|null} [payload.longitude] - Longitud decimal opcional del proyecto.
  * @param {string|null} payload.notes - Observaciones.
  * @param {Array<{ serviceId: number, quantity: string, unitRate: string }>} payload.items - Conceptos.
  * @returns {string} Contenido canónico del alta.
  */
-export function buildQuoteSubmissionContent({ clientId, items, newClient, newProjectName, notes, projectId, projectRequestId, projectType }) {
+export function buildQuoteSubmissionContent({
+  areaUnit,
+  clientId,
+  constructionArea,
+  items,
+  latitude,
+  location,
+  longitude,
+  newClient,
+  newProjectName,
+  notes,
+  projectId,
+  projectRequestId,
+  projectType,
+}) {
   const base = [
     newClient ? ["newClient", newClient.name] : Number(clientId),
     projectId
@@ -194,6 +215,15 @@ export function buildQuoteSubmissionContent({ clientId, items, newClient, newPro
       comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
     ]),
   ];
-  if (projectType) base.push(["projectType", projectType]);
+  for (const [key, value] of [
+    ["projectType", projectType],
+    ["constructionArea", constructionArea],
+    ["areaUnit", areaUnit],
+    ["location", location],
+    ["latitude", latitude],
+    ["longitude", longitude],
+  ]) {
+    if (value !== undefined) base.push([key, value]);
+  }
   return JSON.stringify(base);
 }
