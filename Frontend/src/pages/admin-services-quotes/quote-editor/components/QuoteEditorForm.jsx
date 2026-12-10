@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { api } from "../../../../api/http.js";
 import { normalizeClientName } from "../../../../../../Backend/src/domain/clientName.js";
 import Alert from "../../../../components/ui/Alert/Alert.jsx";
+import AlertToast from "../../../../components/ui/AlertToast/AlertToast.jsx";
 import Button from "../../../../components/ui/Button/Button.jsx";
 import TextArea from "../../../../components/ui/TextArea/TextArea.jsx";
 import { useInvalidFieldFocus } from "../../../../hooks/useInvalidFieldFocus.js";
@@ -71,6 +72,7 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
   const [clientMatches, setClientMatches] = useState([]);
   const [checkingMatches, setCheckingMatches] = useState(false);
   const [newUserOpen, setNewUserOpen] = useState(false);
+  const [userFeedback, setUserFeedback] = useState(null);
   // Misma regla que el backend: 16 % fijo al crear; al editar, el IVA de la versión guardada.
   const referenceVat = resolveQuoteReferenceVat({ stored: quote?.referenceVat });
   // La tasa es texto: depender de ella (no del objeto) evita recalcular en cada render.
@@ -226,13 +228,33 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
    * @returns {Promise<void>}
    */
   async function handleCreateQuoteClient(payload) {
-    const response = await api.admin.createUser(payload);
-    const created = response?.user;
-    if (created?.clientId != null) {
-      projectField.resetSearch();
-      changeClient({ id: created.clientId, name: created.name, profilePhotoUrl: "" });
+    try {
+      const response = await api.admin.createUser(payload);
+      const created = response?.user;
+      if (created?.clientId != null) {
+        projectField.resetSearch();
+        changeClient({ id: created.clientId, name: created.name, profilePhotoUrl: "" });
+      }
+      setNewUserOpen(false);
+      setUserFeedback({
+        ariaLabel: "Usuario creado correctamente",
+        description: created?.name
+          ? `Se agregó «${created.name}» y quedó seleccionado como cliente del proyecto.`
+          : "El usuario se registró y quedó seleccionado como cliente del proyecto.",
+        id: Date.now(),
+        theme: "Success",
+        title: "Usuario creado correctamente",
+      });
+    } catch (error) {
+      setUserFeedback({
+        ariaLabel: "No se pudo crear el usuario",
+        description: error?.message || "No se pudo agregar el usuario. Verifica los datos e inténtalo de nuevo.",
+        id: Date.now(),
+        theme: "Danger",
+        title: "No se pudo crear el usuario",
+      });
+      throw error;
     }
-    setNewUserOpen(false);
   }
 
   return (
@@ -373,6 +395,14 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         onCreate={handleCreateQuoteClient}
       />
     ) : null}
+    <AlertToast
+      trigger={userFeedback}
+      theme={userFeedback?.theme || "Success"}
+      title={userFeedback?.title || ""}
+      description={userFeedback?.description || ""}
+      aria-label={userFeedback?.ariaLabel || userFeedback?.title || "Resultado de creación de usuario"}
+      onDismiss={() => setUserFeedback(null)}
+    />
     </>
   );
 }

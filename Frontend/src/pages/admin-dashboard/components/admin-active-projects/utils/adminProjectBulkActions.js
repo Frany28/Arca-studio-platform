@@ -22,10 +22,12 @@ export function isArchivedProject(project) {
 
 export function getBulkActionAvailability(selectedProjects) {
   const hasSelection = selectedProjects.length > 0;
+  // Las solicitudes abiertas no se archivan ni cambian visibilidad como proyectos.
+  const allAreProjects = hasSelection && selectedProjects.every((project) => project?.kind !== "request");
   const allSelectedProjectsAreArchived =
-    hasSelection && selectedProjects.every(isArchivedProject);
+    allAreProjects && selectedProjects.every(isArchivedProject);
   const allSelectedProjectsAreUnarchived =
-    hasSelection && selectedProjects.every((project) => !isArchivedProject(project));
+    allAreProjects && selectedProjects.every((project) => !isArchivedProject(project));
   const selectedVisibility = Boolean(selectedProjects[0]?.isPublic);
   const allSelectedProjectsShareVisibility =
     hasSelection

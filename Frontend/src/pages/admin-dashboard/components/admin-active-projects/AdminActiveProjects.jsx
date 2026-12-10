@@ -95,6 +95,7 @@ function AdminActiveProjects({
   onProjectAssigneesChange,
   onRetry,
   projects,
+  statusFilterOptions,
   variant = "dashboard",
   pageSize = variant === "management" ? 10 : undefined,
 }) {
@@ -104,7 +105,7 @@ function AdminActiveProjects({
   const {
     query, setQuery, setStatusFilterIds, setPersonFilterIds,
     personnelFilterItems, statusFilterItems, filteredProjects, hasFilters,
-  } = useAdminProjectFilters(projects, isManagement ? MANAGEMENT_STATUS_FILTER_ITEMS : undefined);
+  } = useAdminProjectFilters(projects, statusFilterOptions ?? (isManagement ? MANAGEMENT_STATUS_FILTER_ITEMS : undefined));
   const [pageIndex, setPageIndex] = useState(0);
   const [bulkActionPending, setBulkActionPending] = useState("");
   const [bulkActionFeedback, setBulkActionFeedback] = useState(null);

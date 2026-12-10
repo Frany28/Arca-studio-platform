@@ -10,7 +10,7 @@ import { useDashboardNavigation } from "../../hooks/useDashboardNavigation.js";
 import { useProjectRequestWorkflow } from "../../hooks/useProjectRequestWorkflow.js";
 import { useResumeRevalidation } from "../../hooks/useResumeRevalidation.js";
 import InternalDashboardLayout from "../../layouts/InternalDashboardLayout.jsx";
-import { getAdminProjectRequestPath } from "../../utils/projectRequestRoutes.js";
+import { getAdminProjectRequestEditPath, getAdminProjectRequestPath } from "../../utils/projectRequestRoutes.js";
 import { getProjectRequestDecisionFeedback, isStaleProjectRequestError } from "../../utils/projectRequestSync.js";
 import { getProjectPath } from "../../utils/projectRoutes.js";
 import { isProjectOperationallyReadOnly } from "../../utils/projectReadOnly.js";
@@ -19,6 +19,7 @@ import AdminDashboardMetrics from "./components/AdminDashboardMetrics.jsx";
 import AdminDashboardOperations from "./components/AdminDashboardOperations.jsx";
 import AdminDashboardOverview from "./components/AdminDashboardOverview.jsx";
 import AdminActiveProjects from "./components/admin-active-projects/index.js";
+import { MANAGEMENT_STATUS_FILTER_ITEMS } from "./components/admin-active-projects/utils/adminProjectPresentation.js";
 import AdminRequestDetailsDrawer from "./components/admin-request-details/index.js";
 import AdminRequestLoginAlert from "./components/AdminRequestLoginAlert.jsx";
 import AdminRequestAssignmentModal from "./components/AdminRequestAssignmentModal.jsx";
@@ -30,6 +31,9 @@ import { submitAdminRequestDecision } from "./utils/adminRequestDecision.js";
 import { removeDecidedOverviewRequest } from "./utils/adminRequestSync.js";
 import { useDashboardProjects } from "../../hooks/useDashboardProjects.js";
 import ProjectRequestWorkflowModal from "../../components/project-requests/ProjectRequestWorkflowModal.jsx";
+import { useAdminProjectRequestRows } from "../admin-projects/hooks/useAdminProjectRequestRows.js";
+import { sortByNewestCreation } from "../admin-projects/utils/adminProjectRowOrder.js";
+import { isProjectRequestRow } from "../admin-projects/utils/projectRequestRows.js";
 
 /**
  * Compone exclusivamente métricas, operación, solicitudes y proyectos administrativos.
@@ -55,6 +59,19 @@ function AdminDashboard({ empty = false }) {
     projectRows,
     setProjects,
   } = useDashboardProjects({ empty, user, projectsRequestKey });
+  // Incluye las mismas solicitudes abiertas que «Gestión de proyectos» para mantener ambas tablas sincronizadas.
+  const {
+    requestRows,
+    requestsLoading,
+    updateRequestAssignees,
+  } = useAdminProjectRequestRows({
+    enabled: Boolean(user) && !empty,
+    requestKey: projectsRequestKey,
+  });
+  const tableRows = useMemo(
+    () => sortByNewestCreation([...requestRows, ...projectRows]),
+    [projectRows, requestRows],
+  );
   const navigation = useDashboardNavigation({ projectRows, roleCode: currentUser.roleCode });
   const { navigate, isNotificationsDrawerOpen, setIsNotificationsDrawerOpen, handleActivitySelect } = navigation;
   const location = useLocation();
@@ -264,11 +281,30 @@ function AdminDashboard({ empty = false }) {
         assignees={adminAssignees}
         assigneesLoading={adminAssigneesLoading}
         error={projectsError}
-        loading={projectsLoading}
-        projects={projectRows}
+        loading={projectsLoading || requestsLoading}
+        projects={tableRows}
+        statusFilterOptions={MANAGEMENT_STATUS_FILTER_ITEMS}
         onBulkAction={applyProjectBulkAction}
-        onOpenProject={(project) => navigate(getProjectPath(project))}
-        onProjectAssigneesChange={updateProjectAssignees}
+        onOpenProject={(row) => navigate(
+          isProjectRequestRow(row) ? getAdminProjectRequestPath(row.requestId) : getProjectPath(row),
+          isProjectRequestRow(row)
+            ? { state: { from: { label: "Dashboard", to: `${location.pathname}${location.search}` } } }
+            : undefined,
+        )}
+        canEditProject={(row) => isProjectRequestRow(row) || row.status === "draft"}
+        onEditProject={(row) => (isProjectRequestRow(row)
+          ? navigate(getAdminProjectRequestEditPath(row.requestId), {
+            state: { from: { label: "Dashboard", to: `${location.pathname}${location.search}` } },
+          })
+          : navigate(`/dashboard-arquitecto/nuevo-proyecto/${row.id}`))}
+        onProjectAssigneesChange={async (row, assignees) => {
+          if (isProjectRequestRow(row)) {
+            const updated = await updateRequestAssignees(row, assignees);
+            handleRequestAssigneesUpdated(row.requestId, updated);
+            return updated;
+          }
+          return updateProjectAssignees(row, assignees);
+        }}
         onRetry={() => setProjectsRequestKey((current) => current + 1)}
       />
       <NotificationsDrawer
