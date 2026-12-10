@@ -14,6 +14,7 @@ import { useQuoteSummary } from "./hooks/useQuoteSummary.js";
 import { useServiceCatalogSummary } from "./hooks/useServiceCatalogSummary.js";
 import MeasurementUnitsPanel from "./measurement-units/MeasurementUnitsPanel.jsx";
 import QuoteEditorPage from "./quote-editor/QuoteEditorPage.jsx";
+import QuotePdfDraftPreviewPage from "./quote-pdf-draft/QuotePdfDraftPreviewPage.jsx";
 import QuotesPanel from "./quotes/QuotesPanel.jsx";
 import ServiceCatalogPanel from "./service-catalog/ServiceCatalogPanel.jsx";
 import {
@@ -113,6 +114,7 @@ function AdminServicesQuotesPage() {
       <Routes>
         <Route path={`cotizaciones/${QUOTE_CREATE_SEGMENT}`} element={<QuoteEditorPage mode="create" {...editorProps} />} />
         <Route path={`cotizaciones/:quoteId/${QUOTE_EDIT_SEGMENT}`} element={<QuoteEditorPage mode="edit" {...editorProps} />} />
+        <Route path="cotizaciones/borrador-pdf" element={<QuotePdfDraftPreviewPage />} />
         <Route
           path="*"
           element={(
