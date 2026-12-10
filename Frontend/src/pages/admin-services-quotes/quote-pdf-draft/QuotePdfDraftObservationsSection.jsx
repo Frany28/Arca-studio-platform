@@ -1,6 +1,3 @@
-export const DEFAULT_QUOTE_OBSERVATIONS =
-  "Esta cotización no incluye el costo de materiales y equipos, la mano de obra de ejecución ni la supervisión de obra.";
-
 /**
  * Sección de Observaciones del nuevo formato PDF de cotización (Figma 6406:265461).
  * Si el texto queda vacío tras recortar espacios, la sección se omite para no imprimir un bloque vacío.

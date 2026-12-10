@@ -2,11 +2,6 @@ import { computeQuoteValidUntil } from "../../../../../Backend/src/domain/quoteV
 import MainLogo from "../../../assets/logos/MainLogo.jsx";
 import footerMarkSrc from "../../../assets/quote-pdf/footer-mark.svg";
 
-export const QUOTE_PDF_DRAFT_CONTENT_WIDTH = 720.38;
-export const QUOTE_PDF_DRAFT_SECTION_GAP = 8;
-// Límite máximo del cuerpo sobre la hoja Carta (y=163 tras cabecera+banda fiscal hasta y=779 antes de Firmas en y=787).
-export const QUOTE_PDF_DRAFT_MAX_BODY_HEIGHT = 616;
-
 const DEFAULT_STUDIO_NAME = "ARCAstudio 2025 C.A.";
 const DEFAULT_STUDIO_RIF = "J-50698535-7";
 const DEFAULT_STUDIO_FISCAL_LINE_1 = `${DEFAULT_STUDIO_NAME} · RIF ${DEFAULT_STUDIO_RIF} · Domicilio fiscal: Oceanía Hotel Boutique, Maracaibo, estado Zulia`;

@@ -8,12 +8,16 @@ import Badge from "../../../components/ui/Badge/Badge.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import Input from "../../../components/ui/Input/Input.jsx";
 import TextArea from "../../../components/ui/TextArea/TextArea.jsx";
-import QuotePdfDraftObservationsSection, { DEFAULT_QUOTE_OBSERVATIONS } from "./QuotePdfDraftObservationsSection.jsx";
-import QuotePdfDraftSheet, {
+import QuotePdfDraftGeneralDataSection from "./QuotePdfDraftGeneralDataSection.jsx";
+import QuotePdfDraftObservationsSection from "./QuotePdfDraftObservationsSection.jsx";
+import QuotePdfDraftSheet from "./QuotePdfDraftSheet.jsx";
+import {
+  DEFAULT_QUOTE_OBSERVATIONS,
   QUOTE_PDF_DRAFT_CONTENT_WIDTH,
   QUOTE_PDF_DRAFT_MAX_BODY_HEIGHT,
   QUOTE_PDF_DRAFT_SECTION_GAP,
-} from "./QuotePdfDraftSheet.jsx";
+  formatSignatureClientDocument,
+} from "./quotePdfDraftFormat.js";
 
 /**
  * Área aislada para diseñar y revisar el borrador del nuevo formato PDF de cotización
@@ -27,7 +31,13 @@ function QuotePdfDraftPreviewPage() {
   const [quoteCode, setQuoteCode] = useState("COT-014");
   const [issueDate, setIssueDate] = useState("26/11/2026");
   const [clientName, setClientName] = useState("Calogero Provenzani");
-  const [clientDocument, setClientDocument] = useState("C.I. V 26.263.049");
+  const [clientDocument, setClientDocument] = useState("V 26.263.049");
+  const [clientPhone, setClientPhone] = useState("");
+  const [clientEmail, setClientEmail] = useState("");
+  const [projectName, setProjectName] = useState("Calo's");
+  const [projectLocation, setProjectLocation] = useState("");
+  const [projectType, setProjectType] = useState("");
+  const [constructionArea, setConstructionArea] = useState("35,75 m²");
   const [observations, setObservations] = useState(DEFAULT_QUOTE_OBSERVATIONS);
   const [measuredOverflow, setMeasuredOverflow] = useState(false);
 
@@ -63,22 +73,46 @@ function QuotePdfDraftPreviewPage() {
       window.cancelAnimationFrame(frameId);
       observer.disconnect();
     };
-  }, [hasObservations, observations]);
+  }, [
+    clientDocument,
+    clientEmail,
+    clientName,
+    clientPhone,
+    constructionArea,
+    hasObservations,
+    observations,
+    projectLocation,
+    projectName,
+    projectType,
+  ]);
 
   const resolvedQuoteCode = quoteCode.trim() || "COT-014";
   const resolvedIssueDate = issueDate.trim() || "26/11/2026";
+  const signatureClientDocument = formatSignatureClientDocument(clientDocument);
 
-  const upperBodyPlaceholder = (
-    <div className="flex min-h-[160px] items-center justify-center rounded-[12px] border border-dashed border-[#e8e8e8] bg-[#fafaf8] p-[24px] text-center">
-      <div className="flex max-w-[360px] flex-col gap-[4px]">
-        <p className="text-[14px] font-medium leading-[17px] tracking-[-0.5px] text-[#4e4e4e]">
-          Área de contenido del borrador
-        </p>
-        <p className="text-[12px] font-normal leading-[16px] tracking-[-0.5px] text-[#818181]">
-          Aquí se integrarán Datos generales, Detalle de servicios y Forma de pago.
-        </p>
+  const upperBodyContent = (
+    <>
+      <QuotePdfDraftGeneralDataSection
+        clientName={clientName}
+        clientDocument={clientDocument}
+        clientPhone={clientPhone}
+        clientEmail={clientEmail}
+        projectName={projectName}
+        projectLocation={projectLocation}
+        projectType={projectType}
+        constructionArea={constructionArea}
+      />
+      <div className="flex min-h-[120px] items-center justify-center rounded-[12px] border border-dashed border-[#e8e8e8] bg-[#fafaf8] p-[24px] text-center">
+        <div className="flex max-w-[360px] flex-col gap-[4px]">
+          <p className="text-[14px] font-medium leading-[17px] tracking-[-0.5px] text-[#4e4e4e]">
+            Área de contenido pendiente
+          </p>
+          <p className="text-[12px] font-normal leading-[16px] tracking-[-0.5px] text-[#818181]">
+            Aquí se integrarán Detalle de servicios y Forma de pago / Moneda de pago.
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 
   return (
@@ -107,7 +141,7 @@ function QuotePdfDraftPreviewPage() {
         <div className="flex flex-col gap-[4px]">
           <AdminPageTitle id="quote-pdf-draft-title">Borrador de nuevo formato PDF</AdminPageTitle>
           <p className="text-body-3 text-[var(--color-text-100)]">
-            Vista previa del borrador: cabecera, vigencia, observaciones con salto automático de página, aceptación de la oferta con firmas y pie de página.
+            Vista previa del borrador: cabecera, vigencia, datos generales, observaciones con salto automático, aceptación de la oferta con firmas y pie de página.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-3">
@@ -159,7 +193,7 @@ function QuotePdfDraftPreviewPage() {
             id="pdf-draft-client-name"
             type="Default input"
             size="S"
-            label="Cliente (firma)"
+            label="Nombre / Razón social *"
             required={false}
             showLabelInfo={false}
             showLeftIcon={false}
@@ -173,7 +207,7 @@ function QuotePdfDraftPreviewPage() {
             id="pdf-draft-client-document"
             type="Default input"
             size="S"
-            label="C.I. / RIF del cliente (firma)"
+            label="C.I. / RIF *"
             required={false}
             showLabelInfo={false}
             showLeftIcon={false}
@@ -181,6 +215,95 @@ function QuotePdfDraftPreviewPage() {
             showHint={false}
             value={clientDocument}
             onChange={(event) => setClientDocument(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-client-phone"
+            type="Default input"
+            size="S"
+            label="Teléfono (opcional)"
+            placeholder="[TELÉFONO]"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={clientPhone}
+            onChange={(event) => setClientPhone(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-client-email"
+            type="Default input"
+            size="S"
+            label="Correo (opcional)"
+            placeholder="[CORREO]"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={clientEmail}
+            onChange={(event) => setClientEmail(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-project-name"
+            type="Default input"
+            size="S"
+            label="Proyecto *"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={projectName}
+            onChange={(event) => setProjectName(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-project-location"
+            type="Default input"
+            size="S"
+            label="Ubicación (opcional)"
+            placeholder="[DIRECCIÓN DEL INMUEBLE]"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={projectLocation}
+            onChange={(event) => setProjectLocation(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-project-type"
+            type="Default input"
+            size="S"
+            label="Tipo (opcional)"
+            placeholder="[USO DEL ESPACIO]"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={projectType}
+            onChange={(event) => setProjectType(event.target.value)}
+            className="max-w-none"
+          />
+          <Input
+            id="pdf-draft-construction-area"
+            type="Default input"
+            size="S"
+            label="Área de construcción (opcional)"
+            placeholder="[ÁREA DE CONSTRUCCIÓN]"
+            required={false}
+            showLabelInfo={false}
+            showLeftIcon={false}
+            showRightIcon={false}
+            showHint={false}
+            value={constructionArea}
+            onChange={(event) => setConstructionArea(event.target.value)}
             className="max-w-none"
           />
         </div>
@@ -203,7 +326,9 @@ function QuotePdfDraftPreviewPage() {
         className="pointer-events-none fixed -left-[9999px] top-0 flex flex-col gap-[8px] font-['Inter',sans-serif] opacity-0"
         style={{ width: `${QUOTE_PDF_DRAFT_CONTENT_WIDTH}px` }}
       >
-        <div ref={upperBodyMeasureRef}>{upperBodyPlaceholder}</div>
+        <div ref={upperBodyMeasureRef} className="flex flex-col gap-[8px]">
+          {upperBodyContent}
+        </div>
         <div ref={observationsMeasureRef}>
           <QuotePdfDraftObservationsSection observations={observations} />
         </div>
@@ -215,10 +340,10 @@ function QuotePdfDraftPreviewPage() {
           issueDate={resolvedIssueDate}
           validUntil={computedValidUntil ?? undefined}
           clientName={clientName}
-          clientDocument={clientDocument}
+          clientDocument={signatureClientDocument}
           pageNumber={1}
         >
-          {upperBodyPlaceholder}
+          {upperBodyContent}
           {!observationsOverflow ? <QuotePdfDraftObservationsSection observations={observations} /> : null}
         </QuotePdfDraftSheet>
 
@@ -228,7 +353,7 @@ function QuotePdfDraftPreviewPage() {
             issueDate={resolvedIssueDate}
             validUntil={computedValidUntil ?? undefined}
             clientName={clientName}
-            clientDocument={clientDocument}
+            clientDocument={signatureClientDocument}
             pageNumber={2}
           >
             <QuotePdfDraftObservationsSection observations={observations} />
