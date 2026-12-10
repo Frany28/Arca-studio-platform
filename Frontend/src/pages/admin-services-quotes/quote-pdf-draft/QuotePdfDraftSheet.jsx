@@ -37,14 +37,17 @@ function QuotePdfDraftSheet({
   const resolvedValidUntil = validUntil ?? computeQuoteValidUntil(issueDate) ?? "—";
   const resolvedClientName = String(clientName ?? "").trim();
   const resolvedClientDocument = String(clientDocument ?? "").trim();
+  const acceptanceText = pageNumber > 1
+    ? `Con su firma, el cliente acepta los servicios ofrecidos, el precio, las observaciones y las condiciones como se ven descritos en ${pageNumber === 2 ? "la pág. 1" : `las págs. 1 a ${pageNumber - 1}`} de la cotización N.° ${quoteCode} y autoriza el inicio de los trabajos.`
+    : `Con su firma, el cliente acepta los servicios ofrecidos, el precio, las observaciones y las condiciones de la cotización N.° ${quoteCode} y autoriza el inicio de los trabajos.`;
 
   return (
     <article
       aria-label={`Borrador PDF de cotización ${quoteCode}`}
-      className="relative flex min-h-[1054.49px] w-[816.38px] shrink-0 flex-col overflow-hidden bg-white px-[48px] pt-[48px] pb-[322px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
+      className="relative flex min-h-[1054.49px] w-[816.38px] shrink-0 flex-col gap-[8px] overflow-hidden bg-white px-[48px] pt-[48px] pb-[98px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
     >
       {/* Cabecera: logo institucional a la izquierda y bloque COTIZACIÓN / número / fechas a la derecha (Figma 5812:285046). */}
-      <header className="flex w-full items-start justify-between gap-[16px]">
+      <header className="flex w-full shrink-0 items-start justify-between gap-[16px]">
         <MainLogo
           size="48px"
           appearance="light"
@@ -67,16 +70,16 @@ function QuotePdfDraftSheet({
       {/* Banda de datos fiscales y contacto del estudio (Figma 6359:252277). */}
       <section
         aria-label="Datos fiscales del estudio"
-        className="mt-[8px] flex w-full flex-col border-y border-[#e8e8e8] py-[8px] text-[12px] font-normal leading-[14px] tracking-[-0.5px] text-[#818181]"
+        className="flex w-full shrink-0 flex-col border-y border-[#e8e8e8] py-[8px] text-[12px] font-normal leading-[14px] tracking-[-0.5px] text-[#818181]"
       >
         <p>{DEFAULT_STUDIO_FISCAL_LINE_1}</p>
         <p>{DEFAULT_STUDIO_FISCAL_LINE_2}</p>
       </section>
 
-      {/* Cuerpo del documento: preparado para recibir Datos generales, Detalle de servicios, Pago y Observaciones. */}
-      <div className="flex flex-1 flex-col gap-[8px] py-[16px]">
+      {/* Cuerpo del documento: Datos generales, Detalle de servicios, Forma de pago y Observaciones. */}
+      <div className="flex w-full flex-col gap-[8px]">
         {children ?? (
-          <div className="flex flex-1 items-center justify-center rounded-[12px] border border-dashed border-[#e8e8e8] bg-[#fafaf8] p-[24px] text-center">
+          <div className="flex min-h-[160px] items-center justify-center rounded-[12px] border border-dashed border-[#e8e8e8] bg-[#fafaf8] p-[24px] text-center">
             <div className="flex max-w-[360px] flex-col gap-[4px]">
               <p className="text-[14px] font-medium leading-[17px] tracking-[-0.5px] text-[#4e4e4e]">
                 Área de contenido del borrador
@@ -89,17 +92,17 @@ function QuotePdfDraftSheet({
         )}
       </div>
 
-      {/* Aceptación de la oferta y firmas: espacio fijo anclado en y=741 (53 px sobre el pie, Figma 6436:732215). */}
+      {/* Aceptación de la oferta y firmas: fluye debajo del contenido con altura fija de 170 px (Figma 6436:732215 / 6443:732995). */}
       <section
         aria-label="Aceptación de la oferta"
-        className="absolute inset-x-[48px] bottom-[143.49px] flex h-[170px] flex-col items-start justify-between"
+        className="flex h-[170px] w-full shrink-0 flex-col items-start justify-between"
       >
         <div className="flex w-full flex-col items-start gap-[4px] tracking-[-0.5px] text-[#4e4e4e]">
           <h2 className="text-[16px] font-bold leading-[19px]">
             Aceptación de la oferta
           </h2>
           <p className="w-full text-[12px] font-normal leading-[14px]">
-            {`Con su firma, el cliente acepta los servicios ofrecidos, el precio, las observaciones y las condiciones de la cotización N.° ${quoteCode} y autoriza el inicio de los trabajos.`}
+            {acceptanceText}
           </p>
         </div>
 
