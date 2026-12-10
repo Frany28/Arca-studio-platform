@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft } from "iconsax-react";
 import { useNavigate } from "react-router-dom";
 
@@ -7,7 +7,13 @@ import AdminPageTitle from "../../../components/AdminPageTitle.jsx";
 import Badge from "../../../components/ui/Badge/Badge.jsx";
 import Button from "../../../components/ui/Button/Button.jsx";
 import Input from "../../../components/ui/Input/Input.jsx";
-import QuotePdfDraftSheet from "./QuotePdfDraftSheet.jsx";
+import TextArea from "../../../components/ui/TextArea/TextArea.jsx";
+import QuotePdfDraftObservationsSection, { DEFAULT_QUOTE_OBSERVATIONS } from "./QuotePdfDraftObservationsSection.jsx";
+import QuotePdfDraftSheet, {
+  QUOTE_PDF_DRAFT_CONTENT_WIDTH,
+  QUOTE_PDF_DRAFT_MAX_BODY_HEIGHT,
+  QUOTE_PDF_DRAFT_SECTION_GAP,
+} from "./QuotePdfDraftSheet.jsx";
 
 /**
  * Área aislada para diseñar y revisar el borrador del nuevo formato PDF de cotización
@@ -22,7 +28,58 @@ function QuotePdfDraftPreviewPage() {
   const [issueDate, setIssueDate] = useState("26/11/2026");
   const [clientName, setClientName] = useState("Calogero Provenzani");
   const [clientDocument, setClientDocument] = useState("C.I. V 26.263.049");
+  const [observations, setObservations] = useState(DEFAULT_QUOTE_OBSERVATIONS);
+  const [measuredOverflow, setMeasuredOverflow] = useState(false);
+
+  const upperBodyMeasureRef = useRef(null);
+  const observationsMeasureRef = useRef(null);
+
   const computedValidUntil = computeQuoteValidUntil(issueDate);
+  const hasObservations = Boolean(observations.trim());
+  const observationsOverflow = hasObservations && measuredOverflow;
+
+  // Si Observaciones hace que Firmas supere su límite inferior en la hoja Carta, solo Observaciones pasa a la pág. 2.
+  useLayoutEffect(() => {
+    if (!hasObservations) return undefined;
+
+    const measureOverflow = () => {
+      const upperHeight = upperBodyMeasureRef.current?.getBoundingClientRect().height ?? 0;
+      const observationsHeight = observationsMeasureRef.current?.getBoundingClientRect().height ?? 0;
+      const combinedHeight = upperHeight > 0
+        ? upperHeight + QUOTE_PDF_DRAFT_SECTION_GAP + observationsHeight
+        : observationsHeight;
+      setMeasuredOverflow(combinedHeight > QUOTE_PDF_DRAFT_MAX_BODY_HEIGHT);
+    };
+
+    const frameId = window.requestAnimationFrame(measureOverflow);
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.cancelAnimationFrame(frameId);
+    }
+
+    const observer = new ResizeObserver(measureOverflow);
+    if (upperBodyMeasureRef.current) observer.observe(upperBodyMeasureRef.current);
+    if (observationsMeasureRef.current) observer.observe(observationsMeasureRef.current);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
+  }, [hasObservations, observations]);
+
+  const resolvedQuoteCode = quoteCode.trim() || "COT-014";
+  const resolvedIssueDate = issueDate.trim() || "26/11/2026";
+
+  const upperBodyPlaceholder = (
+    <div className="flex min-h-[160px] items-center justify-center rounded-[12px] border border-dashed border-[#e8e8e8] bg-[#fafaf8] p-[24px] text-center">
+      <div className="flex max-w-[360px] flex-col gap-[4px]">
+        <p className="text-[14px] font-medium leading-[17px] tracking-[-0.5px] text-[#4e4e4e]">
+          Área de contenido del borrador
+        </p>
+        <p className="text-[12px] font-normal leading-[16px] tracking-[-0.5px] text-[#818181]">
+          Aquí se integrarán Datos generales, Detalle de servicios y Forma de pago.
+        </p>
+      </div>
+    </div>
+  );
 
   return (
     <section
@@ -50,7 +107,7 @@ function QuotePdfDraftPreviewPage() {
         <div className="flex flex-col gap-[4px]">
           <AdminPageTitle id="quote-pdf-draft-title">Borrador de nuevo formato PDF</AdminPageTitle>
           <p className="text-body-3 text-[var(--color-text-100)]">
-            Vista previa de la estructura fija de la hoja: cabecera, vigencia, aceptación de la oferta con firmas y pie de página.
+            Vista previa del borrador: cabecera, vigencia, observaciones con salto automático de página, aceptación de la oferta con firmas y pie de página.
           </p>
         </div>
         <div className="grid grid-cols-1 gap-[12px] sm:grid-cols-3">
@@ -127,17 +184,56 @@ function QuotePdfDraftPreviewPage() {
             className="max-w-none"
           />
         </div>
+        <TextArea
+          id="pdf-draft-observations"
+          label="Observaciones"
+          required={false}
+          showHint={observationsOverflow}
+          hintText="Observaciones superó el límite antes de Firmas y pasó automáticamente a la página 2 sin mover el resto del contenido."
+          value={observations}
+          onChange={(event) => setObservations(event.target.value)}
+          rows={3}
+          className="max-w-none"
+        />
       </header>
 
-      <div className="flex w-full justify-center overflow-x-auto rounded-[12px] bg-[var(--color-neutral-200)] p-[16px] sm:p-[32px] print:overflow-visible print:bg-transparent print:p-0">
+      {/* Medidor fuera de pantalla con el ancho útil exacto de la hoja Carta (720,38 px). */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed -left-[9999px] top-0 flex flex-col gap-[8px] font-['Inter',sans-serif] opacity-0"
+        style={{ width: `${QUOTE_PDF_DRAFT_CONTENT_WIDTH}px` }}
+      >
+        <div ref={upperBodyMeasureRef}>{upperBodyPlaceholder}</div>
+        <div ref={observationsMeasureRef}>
+          <QuotePdfDraftObservationsSection observations={observations} />
+        </div>
+      </div>
+
+      <div className="flex w-full flex-col items-center gap-[24px] overflow-x-auto rounded-[12px] bg-[var(--color-neutral-200)] p-[16px] sm:p-[32px] print:overflow-visible print:bg-transparent print:p-0">
         <QuotePdfDraftSheet
-          quoteCode={quoteCode.trim() || "COT-014"}
-          issueDate={issueDate.trim() || "26/11/2026"}
+          quoteCode={resolvedQuoteCode}
+          issueDate={resolvedIssueDate}
           validUntil={computedValidUntil ?? undefined}
           clientName={clientName}
           clientDocument={clientDocument}
           pageNumber={1}
-        />
+        >
+          {upperBodyPlaceholder}
+          {!observationsOverflow ? <QuotePdfDraftObservationsSection observations={observations} /> : null}
+        </QuotePdfDraftSheet>
+
+        {observationsOverflow && hasObservations ? (
+          <QuotePdfDraftSheet
+            quoteCode={resolvedQuoteCode}
+            issueDate={resolvedIssueDate}
+            validUntil={computedValidUntil ?? undefined}
+            clientName={clientName}
+            clientDocument={clientDocument}
+            pageNumber={2}
+          >
+            <QuotePdfDraftObservationsSection observations={observations} />
+          </QuotePdfDraftSheet>
+        ) : null}
       </div>
     </section>
   );

@@ -2,6 +2,11 @@ import { computeQuoteValidUntil } from "../../../../../Backend/src/domain/quoteV
 import MainLogo from "../../../assets/logos/MainLogo.jsx";
 import footerMarkSrc from "../../../assets/quote-pdf/footer-mark.svg";
 
+export const QUOTE_PDF_DRAFT_CONTENT_WIDTH = 720.38;
+export const QUOTE_PDF_DRAFT_SECTION_GAP = 8;
+// Límite máximo del cuerpo sobre la hoja Carta (y=163 tras cabecera+banda fiscal hasta y=779 antes de Firmas en y=787).
+export const QUOTE_PDF_DRAFT_MAX_BODY_HEIGHT = 616;
+
 const DEFAULT_STUDIO_NAME = "ARCAstudio 2025 C.A.";
 const DEFAULT_STUDIO_RIF = "J-50698535-7";
 const DEFAULT_STUDIO_FISCAL_LINE_1 = `${DEFAULT_STUDIO_NAME} · RIF ${DEFAULT_STUDIO_RIF} · Domicilio fiscal: Oceanía Hotel Boutique, Maracaibo, estado Zulia`;
@@ -43,8 +48,8 @@ function QuotePdfDraftSheet({
 
   return (
     <article
-      aria-label={`Borrador PDF de cotización ${quoteCode}`}
-      className="relative flex min-h-[1054.49px] w-[816.38px] shrink-0 flex-col gap-[8px] overflow-hidden bg-white px-[48px] pt-[48px] pb-[98px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
+      aria-label={`Borrador PDF de cotización ${quoteCode} página ${pageNumber}`}
+      className="relative flex h-[1054.49px] w-[816.38px] shrink-0 flex-col gap-[8px] overflow-hidden bg-white px-[48px] pt-[48px] pb-[98px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
     >
       {/* Cabecera: logo institucional a la izquierda y bloque COTIZACIÓN / número / fechas a la derecha (Figma 5812:285046). */}
       <header className="flex w-full shrink-0 items-start justify-between gap-[16px]">
