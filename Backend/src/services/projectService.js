@@ -135,6 +135,8 @@ export function getProjectDetail({
  * @param {number|null} [options.constructionArea=null] - Área de construcción opcional.
  * @param {string|null} [options.areaUnit=null] - Unidad de superficie opcional (`m²`, `ft²`, `ha`, `yd²`, `km²`).
  * @param {string|null} [options.location=null] - Ubicación opcional del proyecto.
+ * @param {string|null} [options.formattedAddress=null] - Dirección normalizada opcional del proveedor de ubicaciones.
+ * @param {string|null} [options.providerPlaceId=null] - Identificador opcional del lugar en el proveedor.
  * @param {number|null} [options.latitude=null] - Latitud decimal opcional del proyecto.
  * @param {number|null} [options.longitude=null] - Longitud decimal opcional del proyecto.
  * @param {number} options.userId - Administrador que guarda la cotización.
@@ -149,12 +151,14 @@ export async function createDraftProject(client, {
   areaUnit = null,
   clientId,
   constructionArea = null,
+  formattedAddress = null,
   latitude = null,
   location = null,
   longitude = null,
   name,
   origin = "quote",
   projectType = null,
+  providerPlaceId = null,
   quoteId = null,
   userId,
 }) {
@@ -171,7 +175,7 @@ export async function createDraftProject(client, {
   const id = await reserveProjectId(client);
   const publicSlug = `${slugifyProjectName(name).slice(0, DRAFT_SLUG_BASE_MAX_LENGTH).replace(/-+$/, "")}-${id}`;
   const project = await insertDraftProject(client, {
-    areaUnit, clientId, constructionArea, id, latitude, location, longitude, name, projectType, publicSlug, userId,
+    areaUnit, clientId, constructionArea, formattedAddress, id, latitude, location, longitude, name, projectType, providerPlaceId, publicSlug, userId,
   });
   // Árbol predeterminado del catálogo en la misma transacción: si algo falla después, el proyecto
   // y sus carpetas se revierten juntos.
@@ -188,6 +192,8 @@ export async function createDraftProject(client, {
       ...(constructionArea != null ? { constructionArea } : {}),
       ...(areaUnit ? { areaUnit } : {}),
       ...(location ? { location } : {}),
+      ...(formattedAddress ? { formattedAddress } : {}),
+      ...(providerPlaceId ? { providerPlaceId } : {}),
       ...(latitude != null && longitude != null ? { latitude, longitude } : {}),
       quoteId,
       status: PROJECT_STATUS.DRAFT,

@@ -244,6 +244,11 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         clientField={clientField}
         projectField={projectField}
         projectType={draft.projectType}
+        constructionArea={draft.constructionArea}
+        areaUnit={draft.areaUnit}
+        location={draft.location}
+        formattedAddress={draft.formattedAddress}
+        coordinates={draft.coordinates}
         errors={errors}
         disabled={submitting}
         onOpenNewUser={mode === "create" ? () => setNewUserOpen(true) : undefined}
@@ -252,6 +257,16 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         onProjectTypeChange={(projectType) => {
           submission.clearFieldError("projectType");
           actions.setProjectType(projectType);
+        }}
+        onProjectDetailsChange={(patch) => {
+          for (const key of ["areaUnit", "constructionArea", "coordinates", "formattedAddress", "latitude", "location", "longitude", "providerPlaceId"]) {
+            if (key in patch) submission.clearFieldError(key);
+          }
+          if ("coordinates" in patch) {
+            submission.clearFieldError("latitude");
+            submission.clearFieldError("longitude");
+          }
+          actions.setProjectDetails(patch);
         }}
       />
       <SectionDivider />

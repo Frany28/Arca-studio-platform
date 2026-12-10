@@ -416,20 +416,24 @@ async function createQuoteDraftProject(client, options) {
 
 /**
  * Extrae los datos generales opcionales del proyecto recibidos en el alta o edición de una
- * cotización (`projectType`, `constructionArea`, `areaUnit`, `location`, `latitude`, `longitude`).
+ * cotización (`projectType`, `constructionArea`, `areaUnit`, `location`, `formattedAddress`,
+ * `providerPlaceId`, `latitude`, `longitude`).
  *
  * @param {object} payload - Cuerpo validado por quoteCreateSchema o quoteUpdateSchema.
- * @returns {{ areaUnit?: string, constructionArea?: number|null, latitude?: number|null,
- *   location?: string|null, longitude?: number|null, projectType?: string }} Campos generales.
+ * @returns {{ areaUnit?: string, constructionArea?: number|null, formattedAddress?: string|null,
+ *   latitude?: number|null, location?: string|null, longitude?: number|null, projectType?: string,
+ *   providerPlaceId?: string|null }} Campos generales.
  */
 function extractProjectGeneralFields(payload) {
   return {
     areaUnit: payload.areaUnit,
     constructionArea: payload.constructionArea,
+    formattedAddress: payload.formattedAddress,
     latitude: payload.latitude,
     location: payload.location,
     longitude: payload.longitude,
     projectType: payload.projectType,
+    providerPlaceId: payload.providerPlaceId,
   };
 }
 
@@ -500,11 +504,13 @@ export async function createQuote({ payload, user }) {
           areaUnit: projectFields.areaUnit ?? null,
           clientId,
           constructionArea: projectFields.constructionArea ?? null,
+          formattedAddress: projectFields.formattedAddress ?? null,
           latitude: projectFields.latitude ?? null,
           location: projectFields.location ?? null,
           longitude: projectFields.longitude ?? null,
           name: payload.newProjectName,
           projectType: projectFields.projectType ?? null,
+          providerPlaceId: projectFields.providerPlaceId ?? null,
           quoteId,
           userId: user.id,
         });

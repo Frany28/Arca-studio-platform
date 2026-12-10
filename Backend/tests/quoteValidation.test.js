@@ -121,18 +121,22 @@ test("alta y edición: datos generales opcionales del proyecto (área, unidad ta
   const validProjectMeta = {
     areaUnit: "m²",
     constructionArea: 245.5,
+    formattedAddress: "  Calle 78A Dr. Portillo, Maracaibo 4002, Zulia, Venezuela  ",
     latitude: 10.665528,
     location: "  Maracaibo, Zulia  ",
     longitude: -71.595861,
     projectType: "residential",
+    providerPlaceId: "  place-123  ",
   };
   const created = quoteCreateSchema.parse({ body: { ...VALID_CREATE_BODY, ...validProjectMeta } }).body;
   assert.equal(created.areaUnit, "m²");
   assert.equal(created.constructionArea, 245.5);
+  assert.equal(created.formattedAddress, "Calle 78A Dr. Portillo, Maracaibo 4002, Zulia, Venezuela");
   assert.equal(created.location, "Maracaibo, Zulia");
   assert.equal(created.latitude, 10.665528);
   assert.equal(created.longitude, -71.595861);
   assert.equal(created.projectType, "residential");
+  assert.equal(created.providerPlaceId, "place-123");
 
   const updated = quoteUpdateSchema.parse({
     body: { ...VALID_BODY, areaUnit: "ft²", expectedVersion: 1, latitude: null, location: "   ", longitude: null },

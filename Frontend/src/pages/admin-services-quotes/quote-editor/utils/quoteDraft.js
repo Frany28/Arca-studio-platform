@@ -1,6 +1,7 @@
 import { describeClientNameError, normalizeClientName } from "../../../../../../Backend/src/domain/clientName.js";
 import { QUOTE_PROJECT_KIND } from "../../../../../../Backend/src/domain/quote.js";
 import { describeProjectNameError, normalizeProjectName, projectNameKey } from "../../../../../../Backend/src/domain/projectName.js";
+import { parseCoordinates } from "../../../project-configuration/utils/projectConfigurationForm.js";
 import { QUOTE_INPUT_FORMATS, parseDecimalInput } from "./quoteAmounts.js";
 
 // Borrador del formulario de cotización (Figma 5771:452483) y su traducción al contrato de la
@@ -16,7 +17,19 @@ export const QUOTE_PROJECT_TYPE_OPTIONS = Object.freeze([
 ]);
 /** Texto predeterminado precargado en «Observaciones (opcional)» al crear una cotización; el administrador puede editarlo o borrarlo. */
 export const DEFAULT_QUOTE_NOTES = "Esta cotización no incluye el costo de materiales y equipos, la mano de obra de ejecución ni la supervisión de obra.";
-export const EMPTY_QUOTE_DRAFT = Object.freeze({ client: null, lines: [], notes: DEFAULT_QUOTE_NOTES, project: null, projectType: "" });
+export const EMPTY_QUOTE_DRAFT = Object.freeze({
+  areaUnit: "m²",
+  client: null,
+  constructionArea: "",
+  coordinates: "",
+  formattedAddress: null,
+  lines: [],
+  location: "",
+  notes: DEFAULT_QUOTE_NOTES,
+  project: null,
+  projectType: "",
+  providerPlaceId: null,
+});
 
 // Proyecto del borrador: uno existente elegido en las sugerencias o, solo en el alta, el nombre de
 // uno nuevo que el backend crea como Draft al guardar la cotización.
@@ -161,7 +174,13 @@ export function replaceLineService(lines, key, service) {
  */
 export function draftFromQuote(quote) {
   return {
+    areaUnit: quote.project?.areaUnit || "m²",
     client: { id: quote.client.id, name: quote.client.name, profilePhotoUrl: "" },
+    constructionArea: quote.project?.constructionArea != null ? String(quote.project.constructionArea) : "",
+    coordinates: quote.project?.latitude != null && quote.project?.longitude != null
+      ? `${quote.project.latitude}, ${quote.project.longitude}`
+      : "",
+    formattedAddress: quote.project?.formattedAddress ?? null,
     lines: quote.items.map((item) => ({
       key: `service-${item.service.id}`,
       quantity: toEditableDecimal(item.quantity),
@@ -175,6 +194,7 @@ export function draftFromQuote(quote) {
       unitLabel: item.unit.label,
       unitRate: toEditableDecimal(item.unitRate),
     })),
+    location: quote.project?.location ?? "",
     notes: quote.notes ?? "",
     project: {
       id: quote.project.id,
@@ -184,6 +204,7 @@ export function draftFromQuote(quote) {
       status: quote.project.status ?? null,
     },
     projectType: quote.project?.projectType ?? "",
+    providerPlaceId: quote.project?.providerPlaceId ?? null,
   };
 }
 
@@ -263,6 +284,12 @@ export function toQuotePayload(draft) {
   const client = isNewClient(draft.client)
     ? { newClient: { acknowledgedClientIds: acknowledged.clientIds, acknowledgedUserIds: acknowledged.userIds, name: normalizeClientName(draft.client.name) } }
     : { clientId: draft.client?.id ?? null };
+  const rawArea = String(draft.constructionArea ?? "").trim().replace(",", ".");
+  const parsedArea = rawArea ? Number(rawArea) : null;
+  const locationText = String(draft.location ?? "").trim();
+  const parsedCoords = parseCoordinates(String(draft.coordinates ?? ""));
+  const hasCoordinates = Boolean(parsedCoords && parsedCoords.latitude !== null && parsedCoords.longitude !== null);
+
   return {
     ...client,
     items: draft.lines.map((line) => ({
@@ -273,6 +300,11 @@ export function toQuotePayload(draft) {
     notes: draft.notes.trim() || null,
     ...project,
     ...(draft.projectType ? { projectType: draft.projectType } : {}),
+    ...(rawArea && Number.isFinite(parsedArea) ? { areaUnit: draft.areaUnit || "m²", constructionArea: parsedArea } : {}),
+    ...(locationText ? { location: locationText } : {}),
+    ...(draft.formattedAddress ? { formattedAddress: draft.formattedAddress } : {}),
+    ...(draft.providerPlaceId ? { providerPlaceId: draft.providerPlaceId } : {}),
+    ...(hasCoordinates ? { latitude: parsedCoords.latitude, longitude: parsedCoords.longitude } : {}),
   };
 }
 
@@ -303,6 +335,9 @@ export function validateQuoteDraft(draft, preview, { existingProjectMatch = null
   }
   if (draft.lines.length === 0) fields.items = "Añade al menos un servicio a la cotización.";
   if (draft.notes.trim().length > QUOTE_NOTES_MAX_LENGTH) fields.notes = `Admite como máximo ${QUOTE_NOTES_MAX_LENGTH} caracteres.`;
+  if (String(draft.coordinates ?? "").trim() && !parseCoordinates(String(draft.coordinates))) {
+    fields.coordinates = "Escribe latitud y longitud decimales, separadas por una coma (hasta 7 decimales).";
+  }
   preview.lines.forEach((line, index) => {
     for (const [field, message] of Object.entries(line.errors)) fields[`items.${index}.${field === "subtotal" ? "quantity" : field}`] = message;
   });

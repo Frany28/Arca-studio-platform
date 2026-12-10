@@ -180,6 +180,8 @@ export function hasQuoteContentChanged(current, next) {
  * @param {number|null} [payload.constructionArea] - Área de construcción opcional.
  * @param {string} [payload.areaUnit] - Unidad de superficie opcional (`m²`, `ft²`, `ha`, `yd²`, `km²`).
  * @param {string|null} [payload.location] - Ubicación opcional del proyecto.
+ * @param {string|null} [payload.formattedAddress] - Dirección normalizada opcional del proveedor de ubicaciones.
+ * @param {string|null} [payload.providerPlaceId] - Identificador opcional del lugar en el proveedor de ubicaciones.
  * @param {number|null} [payload.latitude] - Latitud decimal opcional del proyecto.
  * @param {number|null} [payload.longitude] - Longitud decimal opcional del proyecto.
  * @param {string|null} payload.notes - Observaciones.
@@ -190,6 +192,7 @@ export function buildQuoteSubmissionContent({
   areaUnit,
   clientId,
   constructionArea,
+  formattedAddress,
   items,
   latitude,
   location,
@@ -200,6 +203,7 @@ export function buildQuoteSubmissionContent({
   projectId,
   projectRequestId,
   projectType,
+  providerPlaceId,
 }) {
   const base = [
     newClient ? ["newClient", newClient.name] : Number(clientId),
@@ -220,6 +224,8 @@ export function buildQuoteSubmissionContent({
     ["constructionArea", constructionArea],
     ["areaUnit", areaUnit],
     ["location", location],
+    ["formattedAddress", formattedAddress],
+    ["providerPlaceId", providerPlaceId],
     ["latitude", latitude],
     ["longitude", longitude],
   ]) {

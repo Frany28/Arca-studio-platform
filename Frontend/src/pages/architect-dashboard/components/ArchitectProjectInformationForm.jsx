@@ -7,6 +7,7 @@ import Label from "../../../components/ui/Label/Label.jsx";
 import InfoHint from "../../../components/ui/Tooltip/InfoHint.jsx";
 import ProjectLocationSuggestions from "../../../components/ui/ProjectRequestFlow/ProjectLocationSuggestions.jsx";
 import useAddressSuggestions from "../../../hooks/useAddressSuggestions.js";
+import useReverseCoordinateAddress from "../../../hooks/useReverseCoordinateAddress.js";
 import QuoteEntityTagField from "../../admin-services-quotes/quote-editor/components/QuoteEntityTagField.jsx";
 import { useQuoteClientField } from "../../admin-services-quotes/quote-editor/hooks/useQuoteClientField.js";
 import { PROJECT_AREA_UNITS, PROJECT_TYPE_ITEMS, configurationFieldProps, convertProjectAreaDisplay } from "../../project-configuration/utils/projectConfigurationForm.js";
@@ -85,7 +86,20 @@ function ProjectAreaField({ disabled, error, form, label, name, onChange, placeh
 /** Selecciona una dirección existente o permite conservar una dirección manual con coordenadas opcionales. */
 function ProjectLocationFields({ disabled, errors, form, onChange }) {
   const [editing, setEditing] = useState(false);
+  const [reverseLookupActive, setReverseLookupActive] = useState(false);
   const search = useAddressSuggestions({ enabled: editing && !disabled, query: form.location, selected: Boolean(form.formattedAddress) });
+  useReverseCoordinateAddress({
+    coordinates: form.coordinates,
+    enabled: !disabled && reverseLookupActive,
+    onResolved: (suggestion) => {
+      setReverseLookupActive(false);
+      onChange({
+        formattedAddress: suggestion.formattedAddress,
+        location: suggestion.formattedAddress.slice(0, 255),
+        providerPlaceId: suggestion.placeId ?? null,
+      });
+    },
+  });
   return (
     <>
       <div className="relative" onBlur={(event) => {
@@ -93,12 +107,16 @@ function ProjectLocationFields({ disabled, errors, form, onChange }) {
       }}>
         <Input {...generalFieldProps("Ubicación del proyecto", errors.location)} disabled={disabled}
           maxLength={255} value={form.location} placeholder="Ej. Calle 78 Dr. Portillo, Maracaibo"
-          onChange={(event) => onChange({ coordinates: "", formattedAddress: null, location: event.target.value, providerPlaceId: null })}
+          onChange={(event) => {
+            setReverseLookupActive(false);
+            onChange({ coordinates: "", formattedAddress: null, location: event.target.value, providerPlaceId: null });
+          }}
           onFocus={() => setEditing(true)}
           onKeyDown={(event) => { if (event.key === "Escape") setEditing(false); }} />
         {search.error ? <p role="status" className="text-body-4">Puedes escribir la dirección manualmente. {search.error}</p> : null}
         <ProjectLocationSuggestions suggestions={disabled ? [] : search.suggestions} onSelect={(suggestion) => {
           setEditing(false);
+          setReverseLookupActive(false);
           onChange({
             coordinates: suggestion.latitude == null || suggestion.longitude == null ? "" : `${suggestion.latitude}, ${suggestion.longitude}`,
             formattedAddress: suggestion.formattedAddress,
@@ -109,7 +127,10 @@ function ProjectLocationFields({ disabled, errors, form, onChange }) {
       </div>
       <Input {...generalFieldProps("Coordenadas del proyecto", errors.coordinates || errors.latitude || errors.longitude, false)} disabled={disabled}
         value={form.coordinates} maxLength={80} placeholder="Latitud, longitud (decimal)"
-        onChange={(event) => onChange({ coordinates: event.target.value, formattedAddress: null, providerPlaceId: null })} />
+        onChange={(event) => {
+          setReverseLookupActive(true);
+          onChange({ coordinates: event.target.value, formattedAddress: null, providerPlaceId: null });
+        }} />
     </>
   );
 }

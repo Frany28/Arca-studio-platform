@@ -663,11 +663,13 @@ test("datos generales del proyecto: se guardan al crear un borrador y al actuali
     ...withoutProject,
     areaUnit: "m²",
     constructionArea: 320.75,
+    formattedAddress: "Calle 78A Dr. Portillo, Maracaibo, Zulia",
     latitude: 10.665528,
     location: "Maracaibo, Zulia",
     longitude: -71.595861,
     newProjectName: "Villa El Milagro",
     projectType: "residential",
+    providerPlaceId: "osm-98765",
     submissionId: randomUUID(),
   });
   assert.equal(draftResponse.status, 201);
@@ -676,6 +678,8 @@ test("datos generales del proyecto: se guardan al crear un borrador y al actuali
   assert.equal(createdProject.constructionArea, 320.75);
   assert.equal(createdProject.areaUnit, "m²");
   assert.equal(createdProject.location, "Maracaibo, Zulia");
+  assert.equal(createdProject.formattedAddress, "Calle 78A Dr. Portillo, Maracaibo, Zulia");
+  assert.equal(createdProject.providerPlaceId, "osm-98765");
   assert.equal(createdProject.latitude, 10.665528);
   assert.equal(createdProject.longitude, -71.595861);
 

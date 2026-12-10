@@ -200,6 +200,14 @@ const optionalProjectLocation = z.union([z.string(), z.null()]).optional()
   .transform((value) => (value === undefined ? undefined : value?.trim() || null))
   .refine((value) => !value || value.length <= 255, "Admite como máximo 255 caracteres.");
 
+const optionalFormattedAddress = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 500, "Admite como máximo 500 caracteres.");
+
+const optionalProviderPlaceId = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 255, "Admite como máximo 255 caracteres.");
+
 const optionalLatitude = z.number({ error: "La latitud debe ser un número decimal." })
   .min(-90, "La latitud debe estar entre -90 y 90.")
   .max(90, "La latitud debe estar entre -90 y 90.")
@@ -215,10 +223,12 @@ const optionalLongitude = z.number({ error: "La longitud debe ser un número dec
 const optionalProjectGeneralFields = {
   areaUnit: optionalAreaUnit,
   constructionArea: optionalConstructionArea,
+  formattedAddress: optionalFormattedAddress,
   latitude: optionalLatitude,
   location: optionalProjectLocation,
   longitude: optionalLongitude,
   projectType: projectType.optional(),
+  providerPlaceId: optionalProviderPlaceId,
 };
 
 /**

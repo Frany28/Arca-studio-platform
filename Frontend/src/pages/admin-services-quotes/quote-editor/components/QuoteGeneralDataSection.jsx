@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Add, Edit2, Profile } from "iconsax-react";
 
 import Button from "../../../../components/ui/Button/Button.jsx";
@@ -5,6 +6,9 @@ import DropdownMenu from "../../../../components/ui/DropdownMenu/DropdownMenu.js
 import HintText from "../../../../components/ui/HintText/HintText.jsx";
 import Input from "../../../../components/ui/Input/Input.jsx";
 import Label from "../../../../components/ui/Label/Label.jsx";
+import ProjectLocationSuggestions from "../../../../components/ui/ProjectRequestFlow/ProjectLocationSuggestions.jsx";
+import useAddressSuggestions from "../../../../hooks/useAddressSuggestions.js";
+import useReverseCoordinateAddress from "../../../../hooks/useReverseCoordinateAddress.js";
 import {
   PROJECT_KIND, PROJECT_SOURCE, QUOTE_PROJECT_TYPE_OPTIONS, describeExistingProjectMatch, isNewClient,
 } from "../utils/quoteDraft.js";
@@ -12,6 +16,8 @@ import QuoteEntityTagField from "./QuoteEntityTagField.jsx";
 
 // Mismo ancho base que QuoteEntityTagField (Figma 5771:451934: 320 px en escritorio, 100 % en móvil).
 const FIELD_COLUMN_CLASS = "flex w-[320px] max-w-full flex-col gap-[8px] max-[767px]:w-full";
+// Permanecen deshabilitados hasta cerrar el diseño del PDF de cotización (el backend y las sugerencias ya están conectados).
+const PENDING_PROJECT_FIELDS_ENABLED = false;
 
 // Unidades de superficie para proyectos arquitectónicos (Figma 5770:363580: Input «Prefix select»).
 const CONSTRUCTION_AREA_UNIT_OPTIONS = Object.freeze([
@@ -93,11 +99,32 @@ function describeNewClientName({ matches, newClientName }) {
  * @returns {import("react").ReactElement} Sección.
  */
 function QuoteGeneralDataSection({
-  client, clientField, disabled, errors, onClientChange, onOpenNewUser, onProjectChange, onProjectTypeChange,
-  projectField, projectType = "",
+  areaUnit = "m²", client, clientField, constructionArea = "", coordinates = "", disabled, errors,
+  formattedAddress = null, location = "", onClientChange, onOpenNewUser, onProjectChange,
+  onProjectDetailsChange, onProjectTypeChange, projectField, projectType = "",
 }) {
   const newProject = describeNewProjectName(projectField);
   const newClient = isNewClient(client);
+  const pendingFieldsDisabled = disabled || !PENDING_PROJECT_FIELDS_ENABLED;
+  const [locationEditing, setLocationEditing] = useState(false);
+  const [reverseLookupActive, setReverseLookupActive] = useState(false);
+  const locationSearch = useAddressSuggestions({
+    enabled: locationEditing && !pendingFieldsDisabled,
+    query: location,
+    selected: Boolean(formattedAddress),
+  });
+  useReverseCoordinateAddress({
+    coordinates,
+    enabled: !pendingFieldsDisabled && reverseLookupActive,
+    onResolved: (suggestion) => {
+      setReverseLookupActive(false);
+      onProjectDetailsChange?.({
+        formattedAddress: suggestion.formattedAddress,
+        location: suggestion.formattedAddress.slice(0, 255),
+        providerPlaceId: suggestion.placeId ?? null,
+      });
+    },
+  });
 
   return (
     <section className="flex flex-col gap-[16px]" aria-labelledby="quote-general-data-title">
@@ -203,17 +230,27 @@ function QuoteGeneralDataSection({
               showLeftIcon={false}
               showRightIcon={false}
               prefixOptions={CONSTRUCTION_AREA_UNIT_OPTIONS}
-              prefixValue="m²"
+              prefixValue={areaUnit || "m²"}
               prefixAriaLabel="Unidad de área de construcción"
+              onPrefixChange={(option) => onProjectDetailsChange?.({ areaUnit: option.id })}
               placeholder="Ej. 80"
               inputMode="decimal"
-              value=""
-              showHint={false}
-              disabled
+              value={constructionArea}
+              onChange={(event) => onProjectDetailsChange?.({ constructionArea: event.target.value })}
+              state={errors.constructionArea || errors.areaUnit ? "Error" : "Default"}
+              hintText={errors.constructionArea || errors.areaUnit || ""}
+              showHint={Boolean(errors.constructionArea || errors.areaUnit)}
+              disabled={pendingFieldsDisabled}
               className="max-w-none"
             />
           </div>
-          <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectLocation">
+          <div
+            className={`${FIELD_COLUMN_CLASS} relative`}
+            data-quote-pending-field="projectLocation"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setLocationEditing(false);
+            }}
+          >
             <Input
               id="quote-project-location"
               type="Default input"
@@ -223,11 +260,45 @@ function QuoteGeneralDataSection({
               showLabelInfo={false}
               showLeftIcon={false}
               showRightIcon={false}
+              maxLength={255}
               placeholder="Ej. Calle 78A Dr. Portillo, Maracaibo"
-              value=""
-              showHint={false}
-              disabled
+              value={location}
+              onFocus={() => setLocationEditing(true)}
+              onKeyDown={(event) => { if (event.key === "Escape") setLocationEditing(false); }}
+              onChange={(event) => {
+                setReverseLookupActive(false);
+                onProjectDetailsChange?.({
+                  coordinates: "",
+                  formattedAddress: null,
+                  location: event.target.value,
+                  providerPlaceId: null,
+                });
+              }}
+              state={errors.location ? "Error" : "Default"}
+              hintText={errors.location || ""}
+              showHint={Boolean(errors.location)}
+              disabled={pendingFieldsDisabled}
               className="max-w-none"
+            />
+            {!pendingFieldsDisabled && locationSearch.error ? (
+              <p role="status" className="text-body-4 text-[var(--color-text-400)]">
+                Puedes escribir la dirección manualmente. {locationSearch.error}
+              </p>
+            ) : null}
+            <ProjectLocationSuggestions
+              suggestions={pendingFieldsDisabled || !locationEditing ? [] : locationSearch.suggestions}
+              onSelect={(suggestion) => {
+                setLocationEditing(false);
+                setReverseLookupActive(false);
+                onProjectDetailsChange?.({
+                  coordinates: suggestion.latitude == null || suggestion.longitude == null
+                    ? ""
+                    : `${suggestion.latitude}, ${suggestion.longitude}`,
+                  formattedAddress: suggestion.formattedAddress,
+                  location: suggestion.formattedAddress.slice(0, 255),
+                  providerPlaceId: suggestion.placeId ?? null,
+                });
+              }}
             />
           </div>
           <div className={FIELD_COLUMN_CLASS} data-quote-pending-field="projectCoordinates">
@@ -240,10 +311,21 @@ function QuoteGeneralDataSection({
               showLabelInfo={false}
               showLeftIcon={false}
               showRightIcon={false}
-              placeholder={"Ej. 10°39'55.9\"N 71°35'45.1\"W"}
-              value=""
-              showHint={false}
-              disabled
+              maxLength={80}
+              placeholder="Ej. 10.665528, -71.595861"
+              value={coordinates}
+              onChange={(event) => {
+                setReverseLookupActive(true);
+                onProjectDetailsChange?.({
+                  coordinates: event.target.value,
+                  formattedAddress: null,
+                  providerPlaceId: null,
+                });
+              }}
+              state={errors.coordinates || errors.latitude || errors.longitude ? "Error" : "Default"}
+              hintText={errors.coordinates || errors.latitude || errors.longitude || ""}
+              showHint={Boolean(errors.coordinates || errors.latitude || errors.longitude)}
+              disabled={pendingFieldsDisabled}
               className="max-w-none"
             />
           </div>

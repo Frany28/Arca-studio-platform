@@ -197,7 +197,7 @@ export function createQuoteDatabaseMock() {
     if (text.startsWith("insert into public.projects")) {
       const [
         id, clientId, createdBy, name, projectType, constructionArea, areaUnit,
-        location, latitude, longitude, status, publicSlug,
+        location, formattedAddress, providerPlaceId, latitude, longitude, status, publicSlug,
       ] = params;
       const taken = [...state.projects.values()].some((candidate) => candidate.clientId === clientId && candidate.isAvailable
         && candidate.name.toLowerCase() === name.toLowerCase());
@@ -208,6 +208,7 @@ export function createQuoteDatabaseMock() {
         clientId,
         constructionArea,
         createdBy,
+        formattedAddress,
         id: Number(id),
         isAvailable: true,
         latitude,
@@ -215,18 +216,21 @@ export function createQuoteDatabaseMock() {
         longitude,
         name,
         projectType,
+        providerPlaceId,
         publicSlug,
         status,
       });
       return result([{
         area_unit: storedAreaUnit,
         construction_area: constructionArea,
+        formatted_address: formattedAddress,
         id: String(id),
         location,
         location_latitude: latitude,
         location_longitude: longitude,
         name,
         project_type: projectType,
+        provider_place_id: providerPlaceId,
       }]);
     }
     if (text.startsWith("update public.projects set project_type = case when")) {
@@ -236,6 +240,8 @@ export function createQuoteDatabaseMock() {
         hasConstructionArea, constructionArea,
         hasAreaUnit, areaUnit,
         hasLocation, location,
+        hasFormattedAddress, formattedAddress,
+        hasProviderPlaceId, providerPlaceId,
         hasLatitude, latitude,
         hasLongitude, longitude,
       ] = params;
@@ -245,6 +251,8 @@ export function createQuoteDatabaseMock() {
         if (hasConstructionArea) project.constructionArea = constructionArea;
         if (hasAreaUnit) project.areaUnit = areaUnit;
         if (hasLocation) project.location = location;
+        if (hasFormattedAddress) project.formattedAddress = formattedAddress;
+        if (hasProviderPlaceId) project.providerPlaceId = providerPlaceId;
         if (hasLatitude) project.latitude = latitude;
         if (hasLongitude) project.longitude = longitude;
       }
