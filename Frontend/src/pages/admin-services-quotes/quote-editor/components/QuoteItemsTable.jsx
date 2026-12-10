@@ -246,10 +246,11 @@ function QuoteItemsTable({ disabled, errors, lines, onLineChange, onRemove, onRe
                             if (service && item.id !== line.serviceId) onServiceChange(line.key, service);
                           }}
                         />
-                        {line.serviceDescription ? (
+                        {line.serviceDescription || line.serviceScopeAndDeliverables ? (
                           <ServiceDescriptionHint
                             serviceName={line.serviceName}
                             description={line.serviceDescription}
+                            scopeAndDeliverables={line.serviceScopeAndDeliverables}
                             open={openHintKey === line.key}
                             onOpenChange={(open) => setOpenHintKey(open ? line.key : null)}
                           />

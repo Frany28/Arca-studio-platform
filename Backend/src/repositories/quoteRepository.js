@@ -119,6 +119,7 @@ function toQuoteItem(row) {
       isActive: row.service_is_active,
       kind: row.service_kind,
       name: row.service_name,
+      scopeAndDeliverables: row.service_scope_and_deliverables ?? null,
       versionId: Number(row.service_version_id),
     },
     subtotal: row.subtotal,
@@ -186,7 +187,8 @@ async function listQuoteItems(quoteVersionId, executor) {
   const result = await executor.query(
     `select i.line_number, i.service_id, i.service_version_id, i.service_version_unit_option_id, i.quantity, i.unit_rate,
        i.reference_rate, i.subtotal,
-       sv.code as service_code, sv.name as service_name, sv.description as service_description, sv.kind as service_kind,
+       sv.code as service_code, sv.name as service_name, sv.description as service_description,
+       sv.scope_and_deliverables as service_scope_and_deliverables, sv.kind as service_kind,
        uo.unit_symbol, uo.unit_denomination, uo.unit_allows_decimals, uo.presentation_label as unit_presentation_label,
        uo.position as unit_position, s.is_active as service_is_active
      from public.quote_items i

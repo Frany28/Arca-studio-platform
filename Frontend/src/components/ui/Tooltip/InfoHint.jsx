@@ -12,14 +12,15 @@ import Tooltip from "./Tooltip.jsx";
  * dispositivos táctiles sin hover, y un toque fuera o Escape lo cierran. El estado es controlado
  * para combinar esas fuentes; los listeners de cierre solo existen mientras está abierto.
  *
- * @param {Object} props - Texto, nombre accesible y estado.
+ * @param {Object} props - Texto, contenido opcional, nombre accesible y estado.
  * @param {string} props.label - Nombre accesible del botón.
- * @param {string} props.text - Texto no vacío del tooltip.
+ * @param {string} [props.text] - Texto no vacío del tooltip.
+ * @param {import("react").ReactNode} [props.content] - Contenido estructurado alternativo del tooltip.
  * @param {boolean} props.open - Ayuda visible.
  * @param {(open: boolean) => void} props.onOpenChange - Solicita abrir o cerrar la ayuda.
  * @returns {import("react").ReactElement} Botón informativo con su tooltip.
  */
-function InfoHint({ label, onOpenChange, open, text, ...props }) {
+function InfoHint({ content, label, onOpenChange, open, text, ...props }) {
   const buttonRef = useRef(null);
 
   useEffect(() => {
@@ -46,6 +47,7 @@ function InfoHint({ label, onOpenChange, open, text, ...props }) {
       tipPosition="Top center"
       open={open}
       onOpenChange={onOpenChange}
+      content={content}
       text={text}
       className="max-w-[min(224px,calc(100vw-16px))]"
     >

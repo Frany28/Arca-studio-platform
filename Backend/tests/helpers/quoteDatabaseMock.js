@@ -377,7 +377,8 @@ export function createQuoteDatabaseMock() {
         return {
           line_number: item.lineNumber, quantity: item.quantity, reference_rate: item.referenceRate, service_code: version.code,
           service_description: null, service_id: String(item.serviceId), service_is_active: state.services.get(item.serviceId).isActive,
-          service_kind: version.kind, service_name: version.name, service_version_id: String(item.serviceVersionId),
+          service_kind: version.kind, service_name: version.name, service_scope_and_deliverables: version.scopeAndDeliverables ?? null,
+          service_version_id: String(item.serviceVersionId), subtotal: item.subtotal,
           service_version_unit_option_id: String(item.serviceVersionUnitOptionId), subtotal: item.subtotal,
           unit_allows_decimals: unitOption.unitAllowsDecimals, unit_denomination: unitOption.unitDenomination, unit_position: unitOption.position,
           unit_presentation_label: unitOption.presentationLabel, unit_rate: item.unitRate, unit_symbol: unitOption.unitSymbol,

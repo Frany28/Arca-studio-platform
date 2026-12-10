@@ -88,7 +88,14 @@ function ServiceCatalogTable({ actionsDisabled, items, onEdit, onStatusChange, o
                   <td className="px-[24px] py-[16px]">
                     <div className="flex min-w-0 items-center gap-[2px]">
                       <span className="text-heading-8 truncate text-[var(--color-text-300)]" title={service.name}>{service.name}</span>
-                      {description ? <ServiceDescriptionHint serviceName={service.name} description={description} {...overlays.tooltipProps(`description:${service.id}`)} /> : null}
+                      {description || service.scopeAndDeliverables ? (
+                        <ServiceDescriptionHint
+                          serviceName={service.name}
+                          description={description}
+                          scopeAndDeliverables={service.scopeAndDeliverables}
+                          {...overlays.tooltipProps(`description:${service.id}`)}
+                        />
+                      ) : null}
                     </div>
                   </td>
                   {/* Etiquetas cerradas y cortas: sin truncado; como en Figma, «Detalle por detalle» puede usar el padding derecho. */}

@@ -188,10 +188,11 @@ function QuoteServicePicker({ disabled, error, includedIds, loading, onAdd, onRe
                   <td className="px-[24px]">
                     <div className="flex min-w-0 items-center gap-[2px]">
                       <span className="text-heading-8 truncate text-[var(--color-text-300)]" title={service.name}>{service.name}</span>
-                      {description ? (
+                      {description || service.scopeAndDeliverables ? (
                         <ServiceDescriptionHint
                           serviceName={service.name}
                           description={description}
+                          scopeAndDeliverables={service.scopeAndDeliverables}
                           open={openHintId === service.id}
                           onOpenChange={(open) => setOpenHintId(open ? service.id : null)}
                         />
