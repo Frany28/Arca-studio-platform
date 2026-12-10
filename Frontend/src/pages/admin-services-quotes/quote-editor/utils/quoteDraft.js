@@ -183,6 +183,13 @@ export function draftFromQuote(quote) {
       : "",
     formattedAddress: quote.project?.formattedAddress ?? null,
     lines: quote.items.map((item) => ({
+      ...(item.custom ? {
+        customDescription: item.custom.description ?? null,
+        customName: item.custom.name ?? null,
+        customScopeAndDeliverables: item.custom.scopeAndDeliverables ?? null,
+        customUnitAllowsDecimals: item.custom.unitAllowsDecimals ?? null,
+        customUnitLabel: item.custom.unitLabel ?? null,
+      } : {}),
       key: `service-${item.service.id}`,
       quantity: toEditableDecimal(item.quantity),
       referenceRate: item.referenceRate,
@@ -295,6 +302,11 @@ export function toQuotePayload(draft) {
   return {
     ...client,
     items: draft.lines.map((line) => ({
+      ...(line.customName !== undefined ? { customName: line.customName } : {}),
+      ...(line.customDescription !== undefined ? { customDescription: line.customDescription } : {}),
+      ...(line.customScopeAndDeliverables !== undefined ? { customScopeAndDeliverables: line.customScopeAndDeliverables } : {}),
+      ...(line.customUnitLabel !== undefined ? { customUnitLabel: line.customUnitLabel } : {}),
+      ...(line.customUnitAllowsDecimals !== undefined ? { customUnitAllowsDecimals: line.customUnitAllowsDecimals } : {}),
       quantity: toPayloadDecimal(line.quantity, QUOTE_INPUT_FORMATS.quantity),
       serviceId: line.serviceId,
       unitRate: toPayloadDecimal(line.unitRate, QUOTE_INPUT_FORMATS.unitRate),

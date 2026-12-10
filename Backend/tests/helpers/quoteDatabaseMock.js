@@ -357,8 +357,16 @@ export function createQuoteDatabaseMock() {
       return result([{ id: String(id) }]);
     }
     if (text.startsWith("insert into public.quote_items")) {
-      const [versionId, lineNumbers, serviceIds, serviceVersionIds, quantities, unitRates, referenceRates, subtotals, unitOptionIds] = params;
+      const [
+        versionId, lineNumbers, serviceIds, serviceVersionIds, quantities, unitRates, referenceRates, subtotals,
+        unitOptionIds, customNames = [], customDescriptions = [], customScopes = [], customUnitLabels = [], customUnitAllowsDecimals = [],
+      ] = params;
       lineNumbers.forEach((lineNumber, index) => state.items.push({
+        customDescription: customDescriptions[index] ?? null,
+        customName: customNames[index] ?? null,
+        customScopeAndDeliverables: customScopes[index] ?? null,
+        customUnitAllowsDecimals: customUnitAllowsDecimals[index] ?? null,
+        customUnitLabel: customUnitLabels[index] ?? null,
         lineNumber, quantity: toNumeric(quantities[index], 3), referenceRate: referenceRates[index], serviceId: serviceIds[index],
         serviceVersionId: serviceVersionIds[index], serviceVersionUnitOptionId: unitOptionIds[index], subtotal: toNumeric(subtotals[index], 2),
         unitRate: toNumeric(unitRates[index], 2), versionId,
@@ -375,6 +383,11 @@ export function createQuoteDatabaseMock() {
         const version = state.serviceVersions.get(item.serviceVersionId);
         const unitOption = state.serviceVersionUnitOptions.get(item.serviceVersionUnitOptionId);
         return {
+          custom_description: item.customDescription ?? null,
+          custom_name: item.customName ?? null,
+          custom_scope_and_deliverables: item.customScopeAndDeliverables ?? null,
+          custom_unit_allows_decimals: item.customUnitAllowsDecimals ?? null,
+          custom_unit_label: item.customUnitLabel ?? null,
           line_number: item.lineNumber, quantity: item.quantity, reference_rate: item.referenceRate, service_code: version.code,
           service_description: null, service_id: String(item.serviceId), service_is_active: state.services.get(item.serviceId).isActive,
           service_kind: version.kind, service_name: version.name, service_scope_and_deliverables: version.scopeAndDeliverables ?? null,

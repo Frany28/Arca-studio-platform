@@ -120,9 +120,27 @@ function comparableDecimal(value, format) {
 }
 
 /**
+ * Construye la tupla canónica de sobrescrituras exclusivas de una línea de cotización, o null si
+ * la línea no personaliza ningún dato del servicio original.
+ *
+ * @param {object} item - Concepto de cotización.
+ * @returns {Array<string|boolean|null>|null} Tupla comparable o null.
+ */
+function itemOverridesFingerprint(item) {
+  const tuple = [
+    item.customName ?? null,
+    item.customDescription ?? null,
+    item.customScopeAndDeliverables ?? null,
+    item.customUnitLabel ?? null,
+    item.customUnitAllowsDecimals ?? null,
+  ];
+  return tuple.some((value) => value !== null) ? tuple : null;
+}
+
+/**
  * Representa el contenido versionado de una cotización como texto estable, para decidir si un
- * guardado cambia algo: cliente, proyecto, observaciones, la tasa del IVA referencial y, en orden,
- * cada concepto con la versión del servicio, la unidad elegida, la cantidad y la tarifa aplicada.
+ * guardado cambia algo: cliente, proyecto, notas, IVA referencial y conceptos con sus
+ * sobrescrituras exclusivas de esta cotización (si existen).
  *
  * @param {object} content - Contenido de la cotización.
  * @param {number} content.clientId - Cliente.
@@ -131,7 +149,8 @@ function comparableDecimal(value, format) {
  * @param {string|null} content.notes - Observaciones.
  * @param {{ enabled: boolean, rate: string|null }} [content.referenceVat] - IVA referencial aplicado; ausente, sin IVA.
  * @param {Array<{ serviceId: number, serviceVersionId: number, serviceVersionUnitOptionId: number, quantity: string,
- *   unitRate: string }>} content.items - Conceptos.
+ *   unitRate: string, customName?: string|null, customDescription?: string|null, customScopeAndDeliverables?: string|null,
+ *   customUnitLabel?: string|null, customUnitAllowsDecimals?: boolean|null }>} content.items - Conceptos.
  * @returns {string} Huella comparable del contenido.
  */
 function quoteContentFingerprint({ clientId, items, notes, projectId, projectRequestId, referenceVat }) {
@@ -142,13 +161,18 @@ function quoteContentFingerprint({ clientId, items, notes, projectId, projectReq
       : [QUOTE_PROJECT_KIND.REQUEST, Number(projectRequestId)],
     notes ?? null,
     referenceVat?.enabled ? comparableDecimal(referenceVat.rate, QUOTE_DECIMAL_FORMATS.vatRate) : null,
-    items.map((item) => [
-      Number(item.serviceId),
-      Number(item.serviceVersionId),
-      Number(item.serviceVersionUnitOptionId),
-      comparableDecimal(item.quantity, QUANTITY_FORMAT),
-      comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
-    ]),
+    items.map((item) => {
+      const overrides = itemOverridesFingerprint(item);
+      const entry = [
+        Number(item.serviceId),
+        Number(item.serviceVersionId),
+        Number(item.serviceVersionUnitOptionId),
+        comparableDecimal(item.quantity, QUANTITY_FORMAT),
+        comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
+      ];
+      if (overrides) entry.push(overrides);
+      return entry;
+    }),
   ]);
 }
 
@@ -213,11 +237,16 @@ export function buildQuoteSubmissionContent({
         ? [QUOTE_PROJECT_KIND.REQUEST, Number(projectRequestId)]
         : ["newProject", newProjectName],
     notes ?? null,
-    items.map((item) => [
-      Number(item.serviceId),
-      comparableDecimal(item.quantity, QUANTITY_FORMAT),
-      comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
-    ]),
+    items.map((item) => {
+      const overrides = itemOverridesFingerprint(item);
+      const entry = [
+        Number(item.serviceId),
+        comparableDecimal(item.quantity, QUANTITY_FORMAT),
+        comparableDecimal(item.unitRate, QUOTE_DECIMAL_FORMATS.unitRate),
+      ];
+      if (overrides) entry.push(overrides);
+      return entry;
+    }),
   ];
   for (const [key, value] of [
     ["projectType", projectType],

@@ -89,6 +89,13 @@ export function collectRestoreReferenceConflicts({ clientRecord, current, projec
  */
 export function toRestoredLines(items) {
   return items.map((item) => ({
+    ...(item.custom ? {
+      customDescription: item.custom.description ?? null,
+      customName: item.custom.name ?? null,
+      customScopeAndDeliverables: item.custom.scopeAndDeliverables ?? null,
+      customUnitAllowsDecimals: item.custom.unitAllowsDecimals ?? null,
+      customUnitLabel: item.custom.unitLabel ?? null,
+    } : {}),
     quantity: item.quantity,
     referenceRate: item.referenceRate,
     serviceId: item.service.id,

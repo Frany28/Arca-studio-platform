@@ -1,4 +1,4 @@
-import { CloseCircle } from "iconsax-react";
+import { CloseCircle, Edit } from "iconsax-react";
 import { useState } from "react";
 
 import ActionMenu from "../../../../components/ui/ActionMenu/ActionMenu.jsx";
@@ -26,7 +26,11 @@ const ITEMS_HEADER_HEIGHT = 49;
 const ITEMS_ROW_HEIGHT = 71;
 const ITEMS_VISIBLE_ROWS = 2;
 const ITEMS_VIEWPORT_MAX_HEIGHT = ITEMS_HEADER_HEIGHT + ITEMS_ROW_HEIGHT * ITEMS_VISIBLE_ROWS;
-const LINE_ACTIONS = Object.freeze([{ icon: CloseCircle, id: "remove", label: "Eliminar", tone: "danger" }]);
+// Figma 6429:730091: «Editar servicio» (solo para esta cotización) + divisor + «Eliminar».
+const LINE_ACTIONS = Object.freeze([
+  { icon: Edit, id: "edit", label: "Editar servicio" },
+  { icon: CloseCircle, id: "remove", label: "Eliminar", tone: "danger" },
+]);
 
 /**
  * Campo numérico de una fila (cantidad o tarifa) con su error accesible bajo el control. La
@@ -131,7 +135,9 @@ function getLineServiceOptions(line, services, includedIds) {
  * @param {boolean} props.disabled - Bloquea la edición durante el guardado.
  * @returns {import("react").ReactElement} Sección.
  */
-function QuoteItemsTable({ disabled, errors, lines, onLineChange, onRemove, onRemoveMany, onServiceChange, preview, referenceVat, services }) {
+function QuoteItemsTable({
+  disabled, errors, lines, onEditLine, onLineChange, onRemove, onRemoveMany, onServiceChange, preview, referenceVat, services,
+}) {
   const [openHintKey, setOpenHintKey] = useState(null);
   const [selectedKeys, setSelectedKeys] = useState(() => new Set());
   const [pendingRemoval, setPendingRemoval] = useState(null);
@@ -306,9 +312,12 @@ function QuoteItemsTable({ disabled, errors, lines, onLineChange, onRemove, onRe
                           triggerLabel={`Más opciones para ${line.serviceName}`}
                           menuLabel={`Acciones para ${line.serviceName}`}
                           tooltip="Más opciones"
-                          menuWidthClassName="w-[160px]"
+                          menuWidthClassName="w-[172px]"
                           disabled={disabled}
-                          onSelect={() => onRemove(line.key)}
+                          onSelect={(item) => {
+                            if (item.id === "edit") onEditLine?.(line);
+                            else onRemove(line.key);
+                          }}
                         />
                       </div>
                     </td>

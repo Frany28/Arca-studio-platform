@@ -47,6 +47,8 @@ function quoteDraftReducer(draft, action) {
       return { ...draft, lines: draft.lines.filter((line) => !action.keys.includes(line.key)) };
     case "updateLine":
       return { ...draft, lines: draft.lines.map((line) => (line.key === action.key ? { ...line, [action.field]: action.value } : line)) };
+    case "updateLineDetails":
+      return { ...draft, lines: draft.lines.map((line) => (line.key === action.key ? { ...line, ...action.patch } : line)) };
     default:
       return draft;
   }
@@ -74,6 +76,7 @@ export function useQuoteDraft(initialDraft) {
       setProjectDetails: (patch) => dispatch({ patch, type: "setProjectDetails" }),
       setProjectType: (projectType) => dispatch({ projectType, type: "setProjectType" }),
       updateLine: (key, field, value) => dispatch({ field, key, type: "updateLine", value }),
+      updateLineDetails: (key, patch) => dispatch({ key, patch, type: "updateLineDetails" }),
     },
     draft,
   };

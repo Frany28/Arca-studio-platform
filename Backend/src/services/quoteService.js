@@ -325,12 +325,17 @@ async function resolveQuoteLines(client, { current, items, referenceVat }) {
   const unitOptionsByVersion = await findServiceVersionUnitOptions(client, [...new Set(versionIds)]);
   const unitOptions = chooseUnitOptions(items, versionIds, unitOptionsByVersion, current);
   const lines = items.map((item, index) => ({
+    customDescription: item.customDescription ?? null,
+    customName: item.customName ?? null,
+    customScopeAndDeliverables: item.customScopeAndDeliverables ?? null,
+    customUnitAllowsDecimals: item.customUnitAllowsDecimals ?? null,
+    customUnitLabel: item.customUnitLabel ?? null,
     quantity: item.quantity,
     referenceRate: unitOptions[index].referenceRate,
     serviceId: item.serviceId,
     serviceVersionId: versionIds[index],
     serviceVersionUnitOptionId: unitOptions[index].id,
-    unitAllowsDecimals: unitOptions[index].unitAllowsDecimals,
+    unitAllowsDecimals: item.customUnitAllowsDecimals ?? unitOptions[index].unitAllowsDecimals,
     unitRate: item.unitRate,
   }));
   collectWholeQuantityErrors(lines, fields);
@@ -567,6 +572,11 @@ export function toStoredContent(quote) {
   return {
     clientId: quote.client.id,
     items: quote.items.map((item) => ({
+      customDescription: item.custom?.description ?? null,
+      customName: item.custom?.name ?? null,
+      customScopeAndDeliverables: item.custom?.scopeAndDeliverables ?? null,
+      customUnitAllowsDecimals: item.custom?.unitAllowsDecimals ?? null,
+      customUnitLabel: item.custom?.unitLabel ?? null,
       quantity: item.quantity,
       serviceId: item.service.id,
       serviceVersionId: item.service.versionId,

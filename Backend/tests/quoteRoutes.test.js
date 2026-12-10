@@ -698,3 +698,28 @@ test("datos generales del proyecto: se guardan al crear un borrador y al actuali
   assert.equal(createdProject.latitude, 10.665528);
   assert.equal(createdProject.longitude, -71.595861);
 });
+
+test("edición de servicio solo para la cotización: persiste sobrescrituras en quote_items sin alterar el catálogo original", async (context) => {
+  const server = await startServer(context);
+  const originalVersionName = server.database.state.serviceVersions.get(10).name;
+  const response = await createQuote(server, {
+    items: [{
+      customDescription: "Descripción adaptada para este cliente.",
+      customName: "Anteproyecto Express Personalizado",
+      customScopeAndDeliverables: "Planos 2D y renders preliminares en PDF.",
+      customUnitAllowsDecimals: true,
+      customUnitLabel: "m² de proyecto",
+      quantity: "125.5",
+      serviceId: 1,
+      unitRate: "18",
+    }],
+  });
+  assert.equal(response.status, 201);
+  const [item] = response.body.quote.items;
+  assert.equal(item.service.name, "Anteproyecto Express Personalizado");
+  assert.equal(item.service.description, "Descripción adaptada para este cliente.");
+  assert.equal(item.service.scopeAndDeliverables, "Planos 2D y renders preliminares en PDF.");
+  assert.equal(item.unit.label, "m² de proyecto");
+  assert.equal(item.unit.allowsDecimals, true);
+  assert.equal(server.database.state.serviceVersions.get(10).name, originalVersionName, "el servicio original no se altera");
+});

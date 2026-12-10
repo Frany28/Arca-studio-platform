@@ -28,6 +28,7 @@ import { QuoteClientMatchesDialog, QuoteCreatedDialog, QuoteDiscardDialog } from
 import CreateAdminUserModal from "../../../admin-users/CreateAdminUserModal.jsx";
 import QuoteGeneralDataSection from "./QuoteGeneralDataSection.jsx";
 import QuoteItemsTable from "./QuoteItemsTable.jsx";
+import QuoteServiceEditDialog from "./QuoteServiceEditDialog.jsx";
 import QuoteServicePicker from "./QuoteServicePicker.jsx";
 
 // Rol fijo al crear un cliente desde «Nueva cotización» (el selector solo ofrece Cliente).
@@ -72,7 +73,9 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
   const [clientMatches, setClientMatches] = useState([]);
   const [checkingMatches, setCheckingMatches] = useState(false);
   const [newUserOpen, setNewUserOpen] = useState(false);
+  const [editingLineKey, setEditingLineKey] = useState(null);
   const [userFeedback, setUserFeedback] = useState(null);
+  const editingLine = draft.lines.find((line) => line.key === editingLineKey) ?? null;
   // Misma regla que el backend: 16 % fijo al crear; al editar, el IVA de la versión guardada.
   const referenceVat = resolveQuoteReferenceVat({ stored: quote?.referenceVat });
   // La tasa es texto: depender de ella (no del objeto) evita recalcular en cada render.
@@ -314,6 +317,7 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
           errors={errors}
           disabled={submitting}
           onLineChange={(key, field, value) => actions.updateLine(key, field, value)}
+          onEditLine={(line) => setEditingLineKey(line.key)}
           onRemove={actions.removeLine}
           onRemoveMany={actions.removeLines}
           onServiceChange={(key, service) => {
@@ -393,6 +397,17 @@ function QuoteEditorForm({ catalog, initialDraft, mode, onExit, onReloadQuote, o
         submitLabel="Crear usuario"
         onClose={() => setNewUserOpen(false)}
         onCreate={handleCreateQuoteClient}
+      />
+    ) : null}
+    {editingLine ? (
+      <QuoteServiceEditDialog
+        key={editingLine.key}
+        line={editingLine}
+        onClose={() => setEditingLineKey(null)}
+        onSave={(key, patch) => {
+          actions.updateLineDetails(key, patch);
+          setEditingLineKey(null);
+        }}
       />
     ) : null}
     <AlertToast

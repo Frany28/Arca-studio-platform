@@ -108,24 +108,38 @@ function toQuoteSummary(row) {
  * @returns {object} Concepto público.
  */
 function toQuoteItem(row) {
+  const hasCustom = row.custom_name != null
+    || row.custom_description != null
+    || row.custom_scope_and_deliverables != null
+    || row.custom_unit_label != null
+    || row.custom_unit_allows_decimals != null;
   return {
+    ...(hasCustom ? {
+      custom: {
+        description: row.custom_description ?? null,
+        name: row.custom_name ?? null,
+        scopeAndDeliverables: row.custom_scope_and_deliverables ?? null,
+        unitAllowsDecimals: row.custom_unit_allows_decimals ?? null,
+        unitLabel: row.custom_unit_label ?? null,
+      },
+    } : {}),
     lineNumber: row.line_number,
     quantity: row.quantity,
     referenceRate: row.reference_rate,
     service: {
       code: row.service_code,
-      description: row.service_description,
+      description: row.custom_description ?? row.service_description,
       id: Number(row.service_id),
       isActive: row.service_is_active,
       kind: row.service_kind,
-      name: row.service_name,
-      scopeAndDeliverables: row.service_scope_and_deliverables ?? null,
+      name: row.custom_name ?? row.service_name,
+      scopeAndDeliverables: row.custom_scope_and_deliverables ?? row.service_scope_and_deliverables ?? null,
       versionId: Number(row.service_version_id),
     },
     subtotal: row.subtotal,
     unit: {
-      allowsDecimals: row.unit_allows_decimals,
-      label: formatUnitOptionLabel({ denomination: row.unit_denomination, presentationLabel: row.unit_presentation_label, symbol: row.unit_symbol }),
+      allowsDecimals: row.custom_unit_allows_decimals ?? row.unit_allows_decimals,
+      label: row.custom_unit_label ?? formatUnitOptionLabel({ denomination: row.unit_denomination, presentationLabel: row.unit_presentation_label, symbol: row.unit_symbol }),
       optionId: Number(row.service_version_unit_option_id),
       position: row.unit_position,
     },
@@ -186,7 +200,8 @@ export async function countQuotes() {
 async function listQuoteItems(quoteVersionId, executor) {
   const result = await executor.query(
     `select i.line_number, i.service_id, i.service_version_id, i.service_version_unit_option_id, i.quantity, i.unit_rate,
-       i.reference_rate, i.subtotal,
+       i.reference_rate, i.subtotal, i.custom_name, i.custom_description, i.custom_scope_and_deliverables,
+       i.custom_unit_label, i.custom_unit_allows_decimals,
        sv.code as service_code, sv.name as service_name, sv.description as service_description,
        sv.scope_and_deliverables as service_scope_and_deliverables, sv.kind as service_kind,
        uo.unit_symbol, uo.unit_denomination, uo.unit_allows_decimals, uo.presentation_label as unit_presentation_label,
@@ -433,12 +448,19 @@ export async function insertQuoteItems(client, quoteVersionId, lines) {
   const result = await client.query(
     `insert into public.quote_items (
        quote_version_id, line_number, service_id, service_version_id, service_version_unit_option_id, quantity, unit_rate,
-       reference_rate, subtotal
+       reference_rate, subtotal, custom_name, custom_description, custom_scope_and_deliverables,
+       custom_unit_label, custom_unit_allows_decimals
      )
      select $1, line.line_number, line.service_id, line.service_version_id, line.service_version_unit_option_id, line.quantity,
-       line.unit_rate, line.reference_rate, line.subtotal
-     from unnest($2::integer[], $3::bigint[], $4::bigint[], $9::bigint[], $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[])
-       as line(line_number, service_id, service_version_id, service_version_unit_option_id, quantity, unit_rate, reference_rate, subtotal)`,
+       line.unit_rate, line.reference_rate, line.subtotal, line.custom_name, line.custom_description,
+       line.custom_scope_and_deliverables, line.custom_unit_label, line.custom_unit_allows_decimals
+     from unnest(
+       $2::integer[], $3::bigint[], $4::bigint[], $9::bigint[], $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[],
+       $10::varchar[], $11::text[], $12::text[], $13::varchar[], $14::boolean[]
+     ) as line(
+       line_number, service_id, service_version_id, service_version_unit_option_id, quantity, unit_rate, reference_rate, subtotal,
+       custom_name, custom_description, custom_scope_and_deliverables, custom_unit_label, custom_unit_allows_decimals
+     )`,
     [
       quoteVersionId,
       lines.map((_line, index) => index + 1),
@@ -449,6 +471,11 @@ export async function insertQuoteItems(client, quoteVersionId, lines) {
       lines.map((line) => line.referenceRate),
       lines.map((line) => line.subtotal),
       lines.map((line) => line.serviceVersionUnitOptionId),
+      lines.map((line) => line.customName ?? null),
+      lines.map((line) => line.customDescription ?? null),
+      lines.map((line) => line.customScopeAndDeliverables ?? null),
+      lines.map((line) => line.customUnitLabel ?? null),
+      lines.map((line) => line.customUnitAllowsDecimals ?? null),
     ],
   );
   if (result.rowCount !== lines.length) throw new Error("quotes: no se registraron todos los conceptos de la versión.");

@@ -994,6 +994,12 @@ model quote_items {
   unit_rate          Decimal          @db.Decimal(14, 2)
   reference_rate     Decimal          @db.Decimal(14, 2)
   subtotal           Decimal          @db.Decimal(14, 2)
+  /// Sobrescrituras opcionales exclusivas de esta cotización (no modifican `public.services`).
+  custom_name                   String?  @db.VarChar(150)
+  custom_description            String?
+  custom_scope_and_deliverables String?
+  custom_unit_label             String?  @db.VarChar(120)
+  custom_unit_allows_decimals   Boolean?
   created_at         DateTime         @default(now()) @db.Timestamptz(6)
   quote_versions     quote_versions   @relation(fields: [quote_version_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_items_quote_version")
   services           services         @relation(fields: [service_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_quote_items_service")

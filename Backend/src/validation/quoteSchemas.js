@@ -26,8 +26,30 @@ const quoteNotes = z.union([z.string(), z.null()]).optional()
   .transform((value) => value?.trim() || null)
   .refine((value) => !value || value.length <= QUOTE_NOTES_MAX_LENGTH, `Admite como máximo ${QUOTE_NOTES_MAX_LENGTH} caracteres.`);
 
-// La unidad es la del servicio: el concepto solo indica servicio, cantidad y tarifa aplicada.
+const optionalCustomName = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || (value.length >= 2 && value.length <= 150), "El nombre debe tener entre 2 y 150 caracteres.");
+
+const optionalCustomDescription = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 500, "Admite como máximo 500 caracteres.");
+
+const optionalCustomScope = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 2000, "Admite como máximo 2000 caracteres.");
+
+const optionalCustomUnitLabel = z.union([z.string(), z.null()]).optional()
+  .transform((value) => (value === undefined ? undefined : value?.trim() || null))
+  .refine((value) => !value || value.length <= 120, "Admite como máximo 120 caracteres.");
+
+// Cada concepto indica servicio, cantidad, tarifa aplicada y sobrescrituras opcionales exclusivas
+// de esta cotización (no alteran el servicio original en el tabulador).
 const quoteItem = z.object({
+  customDescription: optionalCustomDescription,
+  customName: optionalCustomName,
+  customScopeAndDeliverables: optionalCustomScope,
+  customUnitAllowsDecimals: z.boolean().nullable().optional(),
+  customUnitLabel: optionalCustomUnitLabel,
   quantity: scaledDecimalText(QUOTE_DECIMAL_FORMATS.quantity),
   serviceId: bodyId,
   unitRate: scaledDecimalText(QUOTE_DECIMAL_FORMATS.unitRate),
