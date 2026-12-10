@@ -41,7 +41,7 @@ function QuotePdfDraftSheet({
   return (
     <article
       aria-label={`Borrador PDF de cotización ${quoteCode}`}
-      className="relative flex min-h-[1054.49px] w-[816.38px] shrink-0 flex-col overflow-hidden bg-white px-[48px] pt-[48px] pb-[292px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
+      className="relative flex min-h-[1054.49px] w-[816.38px] shrink-0 flex-col overflow-hidden bg-white px-[48px] pt-[48px] pb-[322px] font-['Inter',sans-serif] text-[#2a2929] shadow-[var(--shadow-e2)] ring-1 ring-[#e8e8e8] print:shadow-none print:ring-0"
     >
       {/* Cabecera: logo institucional a la izquierda y bloque COTIZACIÓN / número / fechas a la derecha (Figma 5812:285046). */}
       <header className="flex w-full items-start justify-between gap-[16px]">
@@ -89,10 +89,10 @@ function QuotePdfDraftSheet({
         )}
       </div>
 
-      {/* Aceptación de la oferta y firmas: espacio fijo anclado sobre el pie de página (Figma 6436:732215). */}
+      {/* Aceptación de la oferta y firmas: espacio fijo anclado en y=741 (53 px sobre el pie, Figma 6436:732215). */}
       <section
         aria-label="Aceptación de la oferta"
-        className="absolute inset-x-[48px] bottom-[106px] flex h-[170px] flex-col items-start justify-between"
+        className="absolute inset-x-[48px] bottom-[143.49px] flex h-[170px] flex-col items-start justify-between"
       >
         <div className="flex w-full flex-col items-start gap-[4px] tracking-[-0.5px] text-[#4e4e4e]">
           <h2 className="text-[16px] font-bold leading-[19px]">
