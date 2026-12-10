@@ -426,7 +426,7 @@ function renderMenuItemLeading(
  * en `title`.
  *
  * @param {Object} props - Disparador, opciones, selección y presentación (ver DROPDOWN_MENU_DEFAULT_PROPS).
- * @param {boolean} [props.portal=false] - Monta el menú en un portal anclado al disparador.
+ * @param {boolean} [props.portal=true] - Monta el menú en un portal flotante anclado al disparador (se desactiva con `preserveMenuSpace` o `portal={false}`).
  * @param {number} [props.maxVisibleItems] - Opciones visibles a la vez; sin valor se muestran todas.
  * @param {number} [props.itemHeight] - Alto en px de cada opción (el de `rowHeightClassName`),
  * necesario para calcular el alto visible con `maxVisibleItems`.
@@ -437,7 +437,7 @@ function renderMenuItemLeading(
  * @returns {import("react").ReactElement} Disparador con su menú.
  */
 function DropdownMenu({
-  portal = false,
+  portal = true,
   maxVisibleItems,
   itemHeight,
   truncateItemLabels = false,
@@ -532,8 +532,11 @@ function DropdownMenu({
   const limitsVisibleItems = itemsViewportHeight !== null && normalizedItems.length > maxVisibleItems;
 
   const shouldShowContainer = showContainer || resolvedOpen;
+  // Monta el menú en portal flotante por defecto para no expandir contenedores con scroll (modales,
+  // tablas o formularios); `preserveMenuSpace` o `portal={false}` conservan el montaje inline.
+  const usePortal = portal && !preserveMenuSpace;
   // Solo el menú en portal puede abrirse hacia arriba; el inline siempre se despliega debajo.
-  const opensUpward = portal && portalPosition?.placement === "top";
+  const opensUpward = usePortal && portalPosition?.placement === "top";
   const shouldRenderContent = resolvedOpen || preserveMenuSpace;
   const resolvedHoveredItemId = hoveredItemId ?? internalHoveredItemId ?? null;
   const resolvedSelectedItemId =
@@ -660,19 +663,20 @@ function DropdownMenu({
   // conocer su altura) y lo acompaña mientras está abierto (scroll de la tabla o del modal,
   // resize, cambios de tamaño y fin de transiciones).
   useLayoutEffect(() => {
-    if (!portal || !resolvedOpen || !wrapperRef.current) {
+    if (!usePortal || !resolvedOpen || !wrapperRef.current) {
       return undefined;
     }
     const anchor = wrapperRef.current;
+    const constrainHeight = !limitsVisibleItems;
     const updatePosition = () => setPortalPosition(getPortalMenuPosition(
       anchor.getBoundingClientRect(),
-      (singleSelect ? contentRef.current?.scrollHeight : contentRef.current?.offsetHeight) ?? 0,
+      (constrainHeight ? contentRef.current?.scrollHeight : contentRef.current?.offsetHeight) ?? 0,
       window.innerHeight,
-      singleSelect,
+      constrainHeight,
     ));
     updatePosition();
     return observeAnchorLayout({ anchor, getPanel: () => contentRef.current, onChange: updatePosition });
-  }, [portal, resolvedOpen, singleSelect]);
+  }, [limitsVisibleItems, resolvedOpen, usePortal]);
 
   useEffect(() => {
     if (!resolvedOpen || !(focusItemsOnOpen || singleSelect)) return undefined;
@@ -787,9 +791,8 @@ function DropdownMenu({
             ? "rounded-[12px] border-[var(--color-neutral-200)]"
             : "rounded-none border-x-transparent border-t-transparent border-b-[var(--color-neutral-400)]",
           resolvedOpen && (opensUpward ? "rounded-t-none" : "rounded-b-none"),
-          resolvedOpen && showDivider
-            ? "border-b-[var(--color-neutral-200)]"
-            : resolvedOpen && "border-b-transparent",
+          resolvedOpen && !opensUpward && (showDivider ? "border-b-[var(--color-neutral-200)]" : "border-b-transparent"),
+          resolvedOpen && opensUpward && (showDivider ? "border-t-[var(--color-neutral-200)]" : "border-t-transparent"),
           triggerWrapperClassName,
         )}
         data-node-id={
@@ -895,7 +898,7 @@ function DropdownMenu({
           aria-label={singleSelect ? ariaLabel : undefined}
           onKeyDown={singleSelect ? handleMenuNavigation : undefined}
           className={clsx(
-            portal
+            usePortal
               ? clsx(
                 "fixed z-[var(--z-tooltip)] box-border border border-[var(--color-neutral-200)] bg-[var(--color-neutral-100)]",
                 opensUpward ? "rounded-t-[12px] border-b-0" : "rounded-b-[12px] border-t-0",
@@ -903,12 +906,12 @@ function DropdownMenu({
               : "absolute inset-x-0 top-full z-[110] box-border w-auto rounded-b-[12px] border border-[var(--color-neutral-200)] border-t-0 bg-[var(--color-neutral-100)]",
             contentPaddingClassName,
             resolvedOpen ? "flex flex-col gap-[4px]" : "hidden",
-            portal && singleSelect && "overflow-y-auto overscroll-contain [&>button]:shrink-0",
+            usePortal && !limitsVisibleItems && "overflow-y-auto overscroll-contain [&>button]:shrink-0",
             contentClassName,
           )}
           data-node-id={DROPDOWN_MENU_NODE_IDS.content}
           // Oculto hasta medir el disparador para no dibujarse un frame en el origen.
-          style={portal ? (portalPosition
+          style={usePortal ? (portalPosition
             ? { left: portalPosition.left, top: portalPosition.top, width: portalPosition.width, maxHeight: portalPosition.maxHeight }
             : { visibility: "hidden" }) : undefined}
         >
@@ -1063,7 +1066,7 @@ function DropdownMenu({
    * @returns {import("react").ReactNode} Menú montado.
    */
   function renderMenuContent(content) {
-    return portal && typeof document !== "undefined" ? createPortal(content, document.body) : content;
+    return usePortal && typeof document !== "undefined" ? createPortal(content, document.body) : content;
   }
 }
 

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import clsx from "clsx";
 import Flag from "../../../Flag.jsx";
 import { ChevronDownIcon } from "../InputIcons.jsx";
@@ -17,7 +18,9 @@ export default function PhoneCountrySelector({ inputId, disabled, sizing, stateS
     normalizedPhonePrefix,
     filteredPhoneOptions,
     isPhoneMenuOpen,
+    phoneMenuPosition,
     phoneMenuRef,
+    phonePanelRef,
     phonePrefixInputRef,
     optionsScroll,
     handlePrefixMouseDown,
@@ -36,7 +39,7 @@ export default function PhoneCountrySelector({ inputId, disabled, sizing, stateS
         className={clsx(
           "relative flex shrink-0 items-center gap-[8px] border-r border-[var(--color-neutral-200)]",
           disabled ? "cursor-not-allowed" : "cursor-text",
-          getInputOptionsAnchorDividerClassName(isPhoneMenuOpen),
+          getInputOptionsAnchorDividerClassName(isPhoneMenuOpen, phoneMenuPosition?.placement),
           sizing.phonePrefix,
         )}
         onMouseDown={handlePrefixMouseDown}
@@ -80,60 +83,69 @@ export default function PhoneCountrySelector({ inputId, disabled, sizing, stateS
         </button>
       </div>
 
-      {isPhoneMenuOpen ? (
-        // Unido al borde inferior del campo, con su borde izquierdo y el ancho del selector
-        // (tres filas de 35 px, scroll nativo oculto y ScrollBar compartidos).
-        <InputOptionsPanel
-          id={`${inputId}-phone-options`}
-          ariaLabel="Países y códigos telefónicos"
-          optionCount={filteredPhoneOptions.length}
-          viewportRef={optionsScroll.scrollRef}
-          metrics={optionsScroll.metrics}
-          onViewportScroll={optionsScroll.handleScroll}
-          onScrollPositionChange={optionsScroll.handlePositionChange}
-          scrollbarLabel="Desplazar países"
-          disabled={disabled}
-          className="absolute left-[-1px] top-full z-20 w-[calc(100%+1px)]"
-        >
-          {filteredPhoneOptions.map((option) => {
-            const selected = option.countryCode === resolvedPhoneOption.countryCode
-              && option.dialCode === resolvedPhoneOption.dialCode;
-            return (
-              <button
-                key={`${option.countryCode}-${option.dialCode}`}
-                type="button"
-                role="option"
-                disabled={disabled}
-                aria-selected={selected}
-                className={getInputOptionClassName({ selected, disabled, columns: "grid-cols-[20px_40px_minmax(0,1fr)]" })}
-                onClick={() => handlePhoneOptionSelection(option)}
-              >
-                <Flag
-                  countryCode={option.countryCode}
-                  size="20px"
-                  title={option.label}
-                  useSvg
-                  loading="lazy"
-                />
-                <span className="text-body-4 whitespace-nowrap text-[var(--color-text-300)]">
-                  {option.dialCode}
-                </span>
-                <span
-                  className="text-body-4 min-w-0 truncate text-[var(--color-text-200)]"
-                  title={option.label}
+      {isPhoneMenuOpen && typeof document !== "undefined"
+        ? createPortal(
+          // Unido al borde del segmento en portal flotante (position: fixed) para no expandir
+          // contenedores con scroll (modales) ni quedar recortado por overflow.
+          <InputOptionsPanel
+            ref={phonePanelRef}
+            id={`${inputId}-phone-options`}
+            ariaLabel="Países y códigos telefónicos"
+            optionCount={filteredPhoneOptions.length}
+            viewportRef={optionsScroll.scrollRef}
+            metrics={optionsScroll.metrics}
+            onViewportScroll={optionsScroll.handleScroll}
+            onScrollPositionChange={optionsScroll.handlePositionChange}
+            scrollbarLabel="Desplazar países"
+            disabled={disabled}
+            placement={phoneMenuPosition?.placement}
+            maxViewportHeight={phoneMenuPosition?.viewportMaxHeight}
+            className="fixed z-[var(--z-tooltip)]"
+            style={phoneMenuPosition
+              ? { left: phoneMenuPosition.left, top: phoneMenuPosition.top, width: phoneMenuPosition.minWidth }
+              : { visibility: "hidden" }}
+          >
+            {filteredPhoneOptions.map((option) => {
+              const selected = option.countryCode === resolvedPhoneOption.countryCode
+                && option.dialCode === resolvedPhoneOption.dialCode;
+              return (
+                <button
+                  key={`${option.countryCode}-${option.dialCode}`}
+                  type="button"
+                  role="option"
+                  disabled={disabled}
+                  aria-selected={selected}
+                  className={getInputOptionClassName({ selected, disabled, columns: "grid-cols-[20px_40px_minmax(0,1fr)]" })}
+                  onClick={() => handlePhoneOptionSelection(option)}
                 >
-                  {option.abbreviation}
-                </span>
-              </button>
-            );
-          })}
-          {filteredPhoneOptions.length === 0 ? (
-            <div className="flex h-[35px] shrink-0 items-center px-[8px] text-body-4 text-[var(--color-text-100)]">
-              Sin coincidencias
-            </div>
-          ) : null}
-        </InputOptionsPanel>
-      ) : null}
+                  <Flag
+                    countryCode={option.countryCode}
+                    size="20px"
+                    title={option.label}
+                    useSvg
+                    loading="lazy"
+                  />
+                  <span className="text-body-4 whitespace-nowrap text-[var(--color-text-300)]">
+                    {option.dialCode}
+                  </span>
+                  <span
+                    className="text-body-4 min-w-0 truncate text-[var(--color-text-200)]"
+                    title={option.label}
+                  >
+                    {option.abbreviation}
+                  </span>
+                </button>
+              );
+            })}
+            {filteredPhoneOptions.length === 0 ? (
+              <div className="flex h-[35px] shrink-0 items-center px-[8px] text-body-4 text-[var(--color-text-100)]">
+                Sin coincidencias
+              </div>
+            ) : null}
+          </InputOptionsPanel>,
+          document.body,
+        )
+        : null}
     </div>
   );
 }

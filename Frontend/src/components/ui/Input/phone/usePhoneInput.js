@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatPhoneNumber, getPhoneDigits, normalizeDialCode } from "./phoneUtils.js";
+import { observeAnchorLayout } from "../options/observeAnchorLayout.js";
 import useInputOptionsScroll from "../options/useInputOptionsScroll.js";
+import { getPrefixSelectPanelHeight, resolvePrefixSelectLayout } from "../prefix/prefixSelectPosition.js";
 
 /**
  * Coordina país, prefijo, menú y formato de la variante telefónica.
@@ -36,7 +38,9 @@ export default function usePhoneInput({
     normalizeDialCode(countryPrefix || phoneOptions[0]?.dialCode),
   );
   const phoneMenuRef = useRef(null);
+  const phonePanelRef = useRef(null);
   const phonePrefixInputRef = useRef(null);
+  const [phoneMenuPosition, setPhoneMenuPosition] = useState(null);
   const resolvedPhoneOption = selectedPhoneOption ?? phoneOptions[0];
   const normalizedPhonePrefix = normalizeDialCode(phonePrefixValue);
   const filteredPhoneOptions =
@@ -63,9 +67,12 @@ export default function usePhoneInput({
       return undefined;
     }
 
-    /** Cierra el menú si el mousedown ocurre fuera del selector. */
+    /** Cierra el menú si el mousedown ocurre fuera del selector o su portal flotante. */
     const handlePointerDown = (event) => {
-      if (!phoneMenuRef.current?.contains(event.target)) {
+      if (
+        !phoneMenuRef.current?.contains(event.target) &&
+        !phonePanelRef.current?.contains(event.target)
+      ) {
         setIsPhoneMenuOpen(false);
       }
     };
@@ -85,6 +92,23 @@ export default function usePhoneInput({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isPhoneMenuOpen]);
+
+  // Posiciona el listado telefónico en portal (position: fixed) para no expandir modales ni quedar
+  // recortado por contenedores con overflow, acompañando al disparador al hacer scroll o resize.
+  useLayoutEffect(() => {
+    if (!isPhoneMenuOpen || !phoneMenuRef.current) return undefined;
+    const anchor = phoneMenuRef.current;
+    const panelHeight = getPrefixSelectPanelHeight(Math.max(filteredPhoneOptions.length, 1));
+    const updatePosition = () => {
+      setPhoneMenuPosition(resolvePrefixSelectLayout({
+        segment: anchor.getBoundingClientRect(),
+        panelHeight,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      }));
+    };
+    updatePosition();
+    return observeAnchorLayout({ anchor, getPanel: () => phonePanelRef.current, onChange: updatePosition });
+  }, [filteredPhoneOptions.length, isPhoneMenuOpen]);
 
   /**
    * Notifica la selección antes de reformatear el valor interno y cerrar el menú.
@@ -187,7 +211,9 @@ export default function usePhoneInput({
     normalizedPhonePrefix,
     filteredPhoneOptions,
     isPhoneMenuOpen,
+    phoneMenuPosition,
     phoneMenuRef,
+    phonePanelRef,
     phonePrefixInputRef,
     optionsScroll,
     handlePrefixMouseDown,

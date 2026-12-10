@@ -84,7 +84,7 @@ test("the user details drawer opens the connected Figma edit modal", async () =>
   assert.match(editModal, /mode="edit"/);
   assert.match(formModal, /Editar usuario/);
   assert.match(formModal, /max-w-\[696px\]/);
-  assert.match(formModal, /editing \? "Siguiente" : "Enviar código de activación"/);
+  assert.match(formModal, /editing \? "Siguiente" : \(submitLabel \|\| "Enviar código de activación"\)/);
   assert.match(formModal, /setEditStep\("password"\)/);
   assert.match(formModal, /label="Cambiar contraseña"[\s\S]*showPasswordStrength/);
   assert.match(formModal, /label="Confirmar contraseña"/);
